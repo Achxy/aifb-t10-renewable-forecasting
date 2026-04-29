@@ -1,64 +1,496 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>T10 Mock Interface</title>
-    <link rel="stylesheet" href="./styles.css" />
-  </head>
-  <body>
-    <main class="app-shell">
-      <header class="hero">
-        <div>
-          <p class="eyebrow">T10 / KREDL / KSPDCL</p>
-          <h1>AI for Renewable Generation Forecasting</h1>
-          <p class="summary">Forecast solar and wind generation at plant and cluster level with uncertainty-aware day-ahead, intra-day, and hourly prediction views.</p>
-        </div>
-        <div class="meta-panel">
-          <span class="badge">Private mock</span>
-          <span class="badge">Notional data only</span>
-          <span class="badge">Submission scaffold</span>
-        </div>
-      </header>
-      <section class="layout">
-        <aside class="nav-panel">
-          <h2>Demo Flow</h2>
-          <nav id="screen-nav"></nav>
-        </aside>
-        <section class="content-panel">
-          <div id="screen-detail"></div>
-          <div class="support-grid">
-            <article class="card">
-              <h3>Constraints</h3>
-              <ul id="constraint-list"></ul>
-            </article>
-            <article class="card">
-              <h3>Evidence Surface</h3>
-              <p>This scaffold is intentionally lightweight. Replace the placeholder cards, charts, and tables with theme-specific notional flows before freeze.</p>
-            </article>
-          </div>
-        </section>
-      </section>
-    </main>
-    <script>
-      window.THEME_DATA = {
-  "id": "T10",
-  "title": "AI for Renewable Generation Forecasting",
-  "sponsor": "KREDL / KSPDCL",
-  "summary": "Forecast solar and wind generation at plant and cluster level with uncertainty-aware day-ahead, intra-day, and hourly prediction views.",
-  "requiredScreens": [
-    "Plant and cluster forecast dashboard",
-    "Weather driver and uncertainty explanation panel",
-    "Forecast versus baseline comparison view",
-    "Regional aggregation and intra-day update screen"
-  ],
-  "constraints": [
-    "Use available weather plus historical generation data as a forecasting layer only.",
-    "Represent uncertainty explicitly and keep outputs operationally explainable.",
-    "Support solar and wind across multiple geographies without one-model-per-asset claims."
-  ]
-};
-    </script>
-    <script src="./app.js"></script>
-  </body>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KREDL Operations | Renewable Generation Forecast</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-mark">
+                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                        <circle cx="14" cy="14" r="12" stroke="#d4a843" stroke-width="2"/>
+                        <path d="M14 6 L14 14 L20 14" stroke="#d4a843" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="logo-text">
+                    <div class="logo">KREDL</div>
+                    <div class="subtitle">Renewable Forecast</div>
+                </div>
+            </div>
+            <div class="nav-section">
+                <div class="nav-title">FORECASTS</div>
+                <button class="nav-item active" data-target="dashboard-view">
+                    <svg class="nav-icon" width="18" height="18" viewBox="0 0 18 18"><path d="M2 16V8M6 16V4M10 16V10M14 16V2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    Plant &amp; Cluster
+                </button>
+                <button class="nav-item" data-target="drivers-view">
+                    <svg class="nav-icon" width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M9 2v2M9 14v2M2 9h2M14 9h2M4.2 4.2l1.4 1.4M12.4 12.4l1.4 1.4M4.2 13.8l1.4-1.4M12.4 5.6l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    Drivers &amp; Uncertainty
+                </button>
+                <button class="nav-item" data-target="baseline-view">
+                    <svg class="nav-icon" width="18" height="18" viewBox="0 0 18 18"><path d="M2 14l4-6 4 4 6-8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Baseline Comparison
+                </button>
+                <button class="nav-item" data-target="regional-view">
+                    <svg class="nav-icon" width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="7" r="1.5" fill="currentColor"/><circle cx="12" cy="11" r="1.5" fill="currentColor"/></svg>
+                    Regional Aggregation
+                </button>
+            </div>
+            <div class="nav-divider"></div>
+            <div class="nav-section">
+                <div class="nav-title">SYSTEM</div>
+                <div class="system-status">
+                    <div class="status-dot online"></div>
+                    <span>NWP Feed Active</span>
+                </div>
+                <div class="system-status">
+                    <div class="status-dot online"></div>
+                    <span>Satellite Feed Active</span>
+                </div>
+                <div class="system-status">
+                    <div class="status-dot warning"></div>
+                    <span>Monsoon Alert Active</span>
+                </div>
+            </div>
+        </nav>
+
+        <main class="content-area">
+            <header class="top-bar">
+                <div class="top-bar-left">
+                    <h1 id="view-title">Plant &amp; Cluster Forecast</h1>
+                    <div class="breadcrumb">Karnataka Grid <span class="sep">/</span> Day-Ahead</div>
+                </div>
+                <div class="top-bar-right">
+                    <div class="meta-chip">
+                        <span class="meta-label">Forecast Issued</span>
+                        <span class="meta-value" id="issue-time">29 Apr 2026 09:00 IST</span>
+                    </div>
+                    <div class="meta-chip">
+                        <span class="meta-label">NWP Revision</span>
+                        <span class="meta-value" id="nwp-revision">ECMWF 06Z + GFS 00Z</span>
+                    </div>
+                    <div class="meta-chip highlight">
+                        <span class="meta-label">Satellite</span>
+                        <span class="meta-value" id="sat-update">INSAT-3D 14:30 IST</span>
+                    </div>
+                </div>
+            </header>
+
+            <section id="dashboard-view" class="view-section active">
+                <div class="controls-bar">
+                    <div class="control-group">
+                        <label>Asset Type</label>
+                        <div class="toggle-group" id="asset-toggle">
+                            <button class="toggle-btn active" data-type="solar">Solar Parks</button>
+                            <button class="toggle-btn" data-type="wind">Wind Clusters</button>
+                        </div>
+                    </div>
+                    <div class="control-group">
+                        <label>Plant / Cluster</label>
+                        <select id="location-select">
+                            <option value="pavagada">Pavagada Solar Park (2,050 MW)</option>
+                            <option value="koppal">Koppal Solar Park (950 MW)</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label>Date</label>
+                        <select id="date-select">
+                            <option value="today">29 Apr 2026</option>
+                            <option value="tomorrow">30 Apr 2026</option>
+                        </select>
+                    </div>
+                    <div class="control-group spacer"></div>
+                    <div class="agg-toggle">
+                        <label class="switch-label">
+                            <input type="checkbox" id="agg-toggle">
+                            <span class="switch"></span>
+                            <span>Regional Aggregate</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="dash-grid">
+                    <div class="card main-chart-card">
+                        <div class="card-head">
+                            <h2>24-Hour Generation Forecast</h2>
+                            <div class="chart-legend">
+                                <span class="leg-item"><span class="leg-swatch" style="background:#d4a843"></span> Point Forecast</span>
+                                <span class="leg-item"><span class="leg-swatch" style="background:rgba(212,168,67,0.18)"></span> 90% Prediction Interval</span>
+                                <span class="leg-item"><span class="leg-swatch" style="background:rgba(255,255,255,0.3)"></span> Clear-Sky Potential</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrap main-chart">
+                            <canvas id="mainForecastChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="kpi-row">
+                        <div class="kpi-card">
+                            <div class="kpi-label">Expected Energy (24h)</div>
+                            <div class="kpi-value amber" id="kpi-energy">16,400 MWh</div>
+                            <div class="kpi-sub" id="kpi-energy-pi">PI: [14,200 - 18,100] MWh</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Peak Output</div>
+                            <div class="kpi-value amber" id="kpi-peak">1,650 MW</div>
+                            <div class="kpi-sub" id="kpi-peak-time">at 13:00 IST</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Capacity Factor</div>
+                            <div class="kpi-value" id="kpi-cf">33.2%</div>
+                            <div class="kpi-sub" id="kpi-cf-note">vs 20% annual avg</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Uncertainty Level</div>
+                            <div class="kpi-value coral" id="kpi-uncertainty">MEDIUM</div>
+                            <div class="kpi-sub" id="kpi-uncertainty-note">PI width 18% of capacity</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="drivers-view" class="view-section">
+                <div class="controls-bar">
+                    <div class="control-group">
+                        <label>Forecast Hour</label>
+                        <div class="hour-selector">
+                            <input type="range" id="hour-slider" min="0" max="23" value="13" class="range-input">
+                            <span class="range-value" id="hour-display">13:00 IST</span>
+                        </div>
+                    </div>
+                    <div class="control-group">
+                        <label>Plant / Cluster</label>
+                        <select id="driver-plant-select">
+                            <option value="pavagada">Pavagada Solar Park</option>
+                            <option value="koppal">Koppal Solar Park</option>
+                            <option value="chitradurga">Chitradurga Wind Cluster</option>
+                            <option value="gadag">Gadag Wind Cluster</option>
+                        </select>
+                    </div>
+                    <div class="control-group spacer"></div>
+                    <div class="confidence-badge medium" id="confidence-badge">
+                        <span class="conf-dot"></span>
+                        <span class="conf-text">MEDIUM CONFIDENCE</span>
+                    </div>
+                </div>
+
+                <div class="drivers-grid">
+                    <div class="card shap-card">
+                        <div class="card-head">
+                            <h2>SHAP Driver Attribution</h2>
+                            <div class="shap-base">Base: <strong id="shap-base">1,450 MW</strong> &rarr; Prediction: <strong id="shap-pred">1,517 MW</strong></div>
+                        </div>
+                        <div class="chart-wrap">
+                            <canvas id="shapChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card whatif-card">
+                        <div class="card-head">
+                            <h2>What-If Scenario</h2>
+                            <div class="whatif-note">Adjust weather drivers to see forecast impact</div>
+                        </div>
+                        <div class="whatif-controls">
+                            <div class="whatif-row">
+                                <div class="whatif-label">
+                                    <span>Cloud Cover</span>
+                                    <span class="whatif-val" id="cloud-val">4 oktas</span>
+                                </div>
+                                <input type="range" id="cloud-slider" min="0" max="8" value="4" class="range-input amber-track">
+                            </div>
+                            <div class="whatif-row">
+                                <div class="whatif-label">
+                                    <span>Wind Speed</span>
+                                    <span class="whatif-val" id="wind-val">5.2 m/s</span>
+                                </div>
+                                <input type="range" id="wind-slider" min="0" max="25" step="0.1" value="5.2" class="range-input teal-track">
+                            </div>
+                            <div class="whatif-row">
+                                <div class="whatif-label">
+                                    <span>GHI</span>
+                                    <span class="whatif-val" id="ghi-val">850 W/m&sup2;</span>
+                                </div>
+                                <input type="range" id="ghi-slider" min="0" max="1200" value="850" class="range-input amber-track">
+                            </div>
+                            <div class="whatif-row">
+                                <div class="whatif-label">
+                                    <span>Temperature</span>
+                                    <span class="whatif-val" id="temp-val">34 &deg;C</span>
+                                </div>
+                                <input type="range" id="temp-slider" min="15" max="48" value="34" class="range-input">
+                            </div>
+                        </div>
+                        <div class="whatif-result">
+                            <div class="result-row">
+                                <div class="result-block">
+                                    <div class="result-label">Original Forecast</div>
+                                    <div class="result-value" id="original-forecast">1,517 MW</div>
+                                </div>
+                                <div class="result-arrow">&rarr;</div>
+                                <div class="result-block adjusted">
+                                    <div class="result-label">Adjusted Forecast</div>
+                                    <div class="result-value amber" id="adjusted-forecast">1,517 MW</div>
+                                </div>
+                            </div>
+                            <div class="result-delta" id="forecast-delta">No change</div>
+                            <div class="result-pi" id="adjusted-pi">90% PI: [1,380 - 1,640] MW</div>
+                        </div>
+                    </div>
+
+                    <div class="card explanation-card">
+                        <div class="card-head">
+                            <h2>Forecast Narrative</h2>
+                        </div>
+                        <div class="narrative-text" id="narrative-text">
+                            Solar generation at Pavagada is expected to reach 1,517 MW at 13:00 IST. Cloud cover of 4 oktas is reducing output by 120 MW from clear-sky potential. GHI at 850 W/m&sup2; supports near-peak output. Temperature at 34&deg;C causes a 15 MW efficiency loss. Confidence is MEDIUM due to monsoon-season cloud variability in the afternoon hours. Prediction interval width is 18% of installed capacity, driven primarily by cloud cover uncertainty.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="baseline-view" class="view-section">
+                <div class="controls-bar">
+                    <div class="control-group">
+                        <label>Asset</label>
+                        <select id="baseline-asset-select">
+                            <option value="pavagada">Pavagada Solar Park</option>
+                            <option value="chitradurga">Chitradurga Wind Cluster</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label>Evaluation Period</label>
+                        <select id="eval-period-select">
+                            <option value="30d">30-Day Rolling</option>
+                            <option value="90d">90-Day Rolling</option>
+                            <option value="annual">Annual</option>
+                        </select>
+                    </div>
+                    <div class="control-group spacer"></div>
+                    <div class="control-group">
+                        <label>Overlay</label>
+                        <div class="toggle-group" id="baseline-toggle">
+                            <button class="toggle-btn active" data-series="model">Model</button>
+                            <button class="toggle-btn active" data-series="persistence">Persistence</button>
+                            <button class="toggle-btn active" data-series="climatology">Climatology</button>
+                            <button class="toggle-btn" data-series="nwp">Raw NWP</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="baseline-grid">
+                    <div class="card main-chart-card">
+                        <div class="card-head">
+                            <h2>Forecast vs Baseline Methods</h2>
+                            <div class="chart-legend">
+                                <span class="leg-item"><span class="leg-swatch" style="background:#d4a843"></span> Model Forecast</span>
+                                <span class="leg-item"><span class="leg-swatch" style="background:#7a8599"></span> Persistence</span>
+                                <span class="leg-item"><span class="leg-swatch" style="background:#4a5568"></span> Climatology</span>
+                                <span class="leg-item"><span class="leg-swatch" style="background:#2d8a7e"></span> Raw NWP</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrap main-chart">
+                            <canvas id="baselineChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="metrics-row">
+                        <div class="card metric-card">
+                            <div class="metric-header">
+                                <h3>Ensemble Conformal Quantile</h3>
+                                <span class="metric-badge best">Proposed</span>
+                            </div>
+                            <div class="metric-body">
+                                <div class="metric-pair">
+                                    <span class="metric-label">nRMSE</span>
+                                    <span class="metric-val amber">8-12% <span class="metric-range">of capacity</span></span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Skill vs Persistence</span>
+                                    <span class="metric-val amber">+10% to +20%</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">90% PI Coverage</span>
+                                    <span class="metric-val">87-93%</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">CRPS</span>
+                                    <span class="metric-val">Lower than baselines</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card metric-card">
+                            <div class="metric-header">
+                                <h3>Raw NWP Output</h3>
+                                <span class="metric-badge">Baseline</span>
+                            </div>
+                            <div class="metric-body">
+                                <div class="metric-pair">
+                                    <span class="metric-label">nRMSE</span>
+                                    <span class="metric-val">12-18% <span class="metric-range">of capacity</span></span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Skill vs Persistence</span>
+                                    <span class="metric-val">+5% to +12%</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">90% PI Coverage</span>
+                                    <span class="metric-val">78-85%</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Key Limitation</span>
+                                    <span class="metric-val">No uncertainty quantification</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card metric-card">
+                            <div class="metric-header">
+                                <h3>Persistence</h3>
+                                <span class="metric-badge">Baseline</span>
+                            </div>
+                            <div class="metric-body">
+                                <div class="metric-pair">
+                                    <span class="metric-label">nRMSE</span>
+                                    <span class="metric-val">15-22% <span class="metric-range">of capacity</span></span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Skill</span>
+                                    <span class="metric-val">Reference baseline</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Strength</span>
+                                    <span class="metric-val">1-3h horizons</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Weakness</span>
+                                    <span class="metric-val">Fails on weather transitions</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card metric-card">
+                            <div class="metric-header">
+                                <h3>Climatology</h3>
+                                <span class="metric-badge">Baseline</span>
+                            </div>
+                            <div class="metric-body">
+                                <div class="metric-pair">
+                                    <span class="metric-label">nRMSE</span>
+                                    <span class="metric-val">20-28% <span class="metric-range">of capacity</span></span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Skill vs Persistence</span>
+                                    <span class="metric-val coral">-15% to -25%</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Strength</span>
+                                    <span class="metric-val">Captures seasonality</span>
+                                </div>
+                                <div class="metric-pair">
+                                    <span class="metric-label">Weakness</span>
+                                    <span class="metric-val">No weather sensitivity</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="regional-view" class="view-section">
+                <div class="controls-bar">
+                    <div class="control-group">
+                        <label>View</label>
+                        <div class="toggle-group" id="regional-type-toggle">
+                            <button class="toggle-btn active" data-rtype="solar">Solar</button>
+                            <button class="toggle-btn" data-rtype="wind">Wind</button>
+                            <button class="toggle-btn" data-rtype="combined">Combined</button>
+                        </div>
+                    </div>
+                    <div class="control-group spacer"></div>
+                    <div class="meta-chip">
+                        <span class="meta-label">Last Intra-Day Update</span>
+                        <span class="meta-value" id="intraday-time">14:30 IST (Satellite revision)</span>
+                    </div>
+                    <div class="meta-chip">
+                        <span class="meta-label">Next Scheduled</span>
+                        <span class="meta-value">18:00 IST (ECMWF 12Z)</span>
+                    </div>
+                </div>
+
+                <div class="regional-grid">
+                    <div class="card map-card">
+                        <div class="card-head">
+                            <h2>Karnataka Renewable Generation Map</h2>
+                            <div class="map-legend">
+                                <span class="map-leg-item"><span class="map-swatch" style="background:#d4a843"></span> Solar</span>
+                                <span class="map-leg-item"><span class="map-swatch" style="background:#2d8a7e"></span> Wind</span>
+                                <span class="map-leg-item"><span class="map-swatch" style="background:#e06050"></span> High Uncertainty</span>
+                            </div>
+                        </div>
+                        <div class="map-container" id="karnataka-map"></div>
+                    </div>
+
+                    <div class="card watchlist-card">
+                        <div class="card-head">
+                            <h2>Uncertainty Watchlist</h2>
+                            <div class="watchlist-note">Clusters with prediction intervals exceeding 25% of capacity</div>
+                        </div>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Cluster</th>
+                                    <th>Type</th>
+                                    <th>Forecast</th>
+                                    <th>90% PI</th>
+                                    <th>PI Width %</th>
+                                    <th>Primary Driver</th>
+                                </tr>
+                            </thead>
+                            <tbody id="watchlist-body"></tbody>
+                        </table>
+
+                        <div class="aggregate-section">
+                            <h3>State Aggregate Forecast</h3>
+                            <div class="agg-row">
+                                <div class="agg-block">
+                                    <div class="agg-label">Solar (9,690 MW installed)</div>
+                                    <div class="agg-value amber" id="agg-solar">6,420 MW</div>
+                                    <div class="agg-pi" id="agg-solar-pi">90% PI: [5,800 - 6,900] MW</div>
+                                </div>
+                                <div class="agg-block">
+                                    <div class="agg-label">Wind (5,300 MW installed)</div>
+                                    <div class="agg-value teal" id="agg-wind">2,150 MW</div>
+                                    <div class="agg-pi" id="agg-wind-pi">90% PI: [1,400 - 2,900] MW</div>
+                                </div>
+                                <div class="agg-block">
+                                    <div class="agg-label">Combined</div>
+                                    <div class="agg-value" id="agg-combined">8,570 MW</div>
+                                    <div class="agg-pi" id="agg-combined-pi">90% PI: [7,200 - 9,800] MW</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="revision-log">
+                            <h3>Intra-Day Revision Log</h3>
+                            <table class="data-table compact">
+                                <thead>
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Source</th>
+                                        <th>Change</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="revision-log-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="app.js"></script>
+</body>
 </html>

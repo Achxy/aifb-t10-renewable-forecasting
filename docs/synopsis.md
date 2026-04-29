@@ -1,28 +1,61 @@
 # AI for Renewable Generation Forecasting
 
-<!-- bootstrap: meta-aip -->
+**Theme T10 | Sponsor: KREDL / KSPDCL**
 
 ## Problem and Real-World Constraints
 
-Forecast solar and wind generation at plant and cluster level with uncertainty-aware day-ahead, intra-day, and hourly prediction views.
+Karnataka hosts 9,690 MW of installed solar capacity and substantial wind generation across Chitradurga, Gadag and other plateau clusters. The Pavagada Solar Park in Tumkur district alone accounts for 2,050 MW across 13,000 acres, with site irradiance of 5.5-6.0 kWh/m2 per day. KREDL and KSPDCL must submit day-ahead generation forecasts to power exchanges by 9-11 AM and issue intra-day revisions every 3-6 hours. Forecast errors force ESCOMs to either over-commit thermal reserves at high cost or face unexpected shortfalls that threaten grid stability.
+
+Current practice relies on persistence forecasts and raw NWP-to-power conversion. Persistence fails during weather transitions: a clear-sky Monday followed by a monsoon-onset Tuesday produces errors exceeding 30% of capacity. Raw NWP captures weather direction but carries systematic biases from 10-25 km grid resolution, terrain smoothing over the Western Ghats, and hub-height interpolation errors for wind at Chitradurga and Gadag. Neither method produces prediction intervals. An operator seeing a 500 MW forecast has no way to know whether the true value will land in [450, 550] MW or [200, 800] MW. That uncertainty range determines whether to commit a 250 MW gas turbine or not.
+
+The hackathon constrains the solution to a forecasting layer only. No dispatch integration, no SCADA control, no live plant telemetry. Data is synthetic or masked. Outputs must be explainable: every forecast must be traceable to weather drivers. Uncertainty must be explicit and calibrated. The model must handle both solar and wind across multiple geographies without training a separate model per asset.
 
 ## Product Narrative
 
-Describe the operator journey using the required screens below:
+Priya arrives at the KREDL scheduling desk at 8:15 AM. The day-ahead submission deadline is 10 AM. She opens the Plant and Cluster Forecast Dashboard. The top of the screen shows a time-series chart spanning the next 24 hours. The y-axis is megawatts, the x-axis is hours. A solid blue line traces the point forecast for the Pavagada Solar Park cluster. A shaded band around it shows the 90% prediction interval. At noon, the forecast reads 1,720 MW with an interval of [1,580, 1,860] MW. The band is narrow in the morning and widens after 2 PM, where cloud cover uncertainty increases. Priya toggles the selector from "Pavagada Solar" to "Chitradurga Wind." The chart redraws. The wind forecast for the Chitradurga cluster shows 340 MW at 2 PM but with a much wider interval: [210, 470] MW. A confidence badge reads "Medium" in amber, derived from the interval width as a fraction of installed capacity. Below the chart, an aggregation bar sums all renewable clusters: "Karnataka Total: 2,480 MW at 2 PM, 90% PI [2,100, 2,860] MW." Priya notes the spread and mentally prepares to recommend 380 MW of thermal reserves to cover the downside.
 
-- Plant and cluster forecast dashboard
-- Weather driver and uncertainty explanation panel
-- Forecast versus baseline comparison view
-- Regional aggregation and intra-day update screen
+She clicks on the 2 PM forecast bar to understand why the Chitradurga wind interval is so wide. The screen transitions to the Weather Driver and Uncertainty Explanation Panel. A SHAP waterfall chart dominates the view. The base value (average forecast) sits at 310 MW. A green bar shows wind speed at hub height contributing +80 MW. A red bar shows wind direction from the southwest contributing -30 MW because the cluster's turbines face west-northwest and the approaching flow is partially blocked by the Western Ghats ridge. A small red bar shows turbulence intensity reducing output by -15 MW. A gray bar labeled "interval uncertainty" spans the remaining gap to the prediction interval bounds, representing irreducible weather model spread. The NWP ensemble shows 5 of 21 members predicting a monsoon trough that would drop wind speeds below 4 m/s by late afternoon. That ensemble spread drives the wide upper interval. Priya reads a templated summary below the chart: "Wind output at Chitradurga is expected to be near average tomorrow afternoon. Confidence is Medium because NWP ensemble members disagree on monsoon trough position. Wind direction from the southwest reduces output by approximately 30 MW due to terrain sheltering." She adjusts the what-if slider: cloud cover +20% between 1-3 PM. The solar forecast for Pavagada drops from 1,720 MW to 1,540 MW at noon, and the prediction interval widens. She resets the slider.
+
+Before submitting, Priya needs to justify switching from the current persistence-based method. She navigates to the Forecast versus Baseline Comparison View. Three overlaid time-series fill the chart: the model forecast in blue, persistence in gray, and climatology in dashed orange. Below the chart, a summary table shows relative performance on the most recent 90-day walk-forward test. The model achieves a skill score of 15-20% over persistence for day-ahead solar nRMSE and 10-15% for wind. Persistence itself beats climatology for 1-3 hour horizons but falls behind for day-ahead. Raw NWP-to-power (not shown on the chart but available via toggle) sits between persistence and the model, confirming that statistical correction adds value beyond physical conversion. The 90% prediction interval coverage reads 89.4%, close to the nominal 90% target, confirming that intervals are calibrated. Priya copies the skill score numbers into her submission notes.
+
+At 1:30 PM, an intra-day NWP update arrives from ECMWF. Priya opens the Regional Aggregation and Intra-Day Update Screen. A map of Karnataka fills the left half. Solar clusters in Tumkur and Koppal glow yellow-orange, with intensity proportional to forecasted generation. Wind clusters in Chitradurga and Gadag show blue-green. The Pavagada cluster reads 1,680 MW, down from the morning forecast of 1,720 MW at noon. A "Last updated" timestamp in the corner reads "13:15 IST, ECMWF run 12Z." A badge marks the revision as "Minor" because the change is within the previous prediction interval. On the right half, a table lists clusters with high uncertainty. Chitradurga Wind tops the list with an interval width of 260 MW (47% of installed capacity). The "Driver" column reads "monsoon trough position disagreement across ensemble members." Gadag Wind shows "Medium" uncertainty with a 180 MW interval, driven by "wind speed gradient at Deccan Plateau edge." Priya checks the intra-day revision: the updated forecast for Karnataka total at 2 PM is now 2,390 MW, down from 2,480 MW, with a revised interval of [2,050, 2,730] MW. She submits the revised schedule to the exchange.
+
+At 4 PM, a cloud front passes over Pavagada faster than the morning NWP predicted. Satellite cloud motion vectors from INSAT-3DR trigger another intra-day update. The dashboard flashes a "High" confidence downgrade for Pavagada between 4-6 PM. The SHAP panel shows cloud cover now contributing -220 MW instead of the morning's -80 MW. Priya adjusts the thermal reserve recommendation upward for the evening peak. By end of day, she has submitted two revised schedules, each traceable to specific weather driver changes, each accompanied by calibrated uncertainty intervals that told her how much trust to place in the numbers.
 
 ## Architecture
 
-Document the input layer, reasoning or analytics layer, review and explanation layer, and export path.
+**Input Layer.** NWP data from GFS (0.25 degree, 4x daily) and ECMWF IFS (0.1 degree, 2x daily) feeds into an ingestion pipeline via FTP and API endpoints. INSAT-3D/3DR satellite imagery arrives at 15-30 minute intervals for cloud motion vector nowcasting. Historical generation data loads from masked CSV files with plant ID, timestamp and MW output. All data lands in TimescaleDB with automatic hypertable partitioning by timestamp. Airflow DAGs run every 6 hours for NWP ingestion and every 15 minutes for satellite data.
+
+**Processing Layer.** Model Output Statistics (MOS) correct systematic NWP biases per grid cell using rolling 30-day linear regressions against observed generation. Feature engineering computes derived variables: clear-sky index, dewpoint depression, wind shear, turbulence intensity, monsoon phase indicator, years-since-commissioning. Data quality checks flag missing values, out-of-range readings and curtailment events. Curtailed periods are excluded from training. Short gaps use forward-fill; longer gaps use seasonal decomposition imputation.
+
+**Model Layer.** A Temporal Fusion Transformer (TFT) trains on pooled data from all solar plants and wind clusters. Plant-level embeddings differentiate assets without separate models. Variable selection attention identifies which weather features drive each prediction. EnCQR wraps the TFT: an ensemble of five quantile regression heads (0.05, 0.25, 0.5, 0.75, 0.95) produces initial prediction intervals, and a conformal correction on a held-out calibration set ensures nominal coverage. ACI updates calibration parameters online to handle seasonal drift. Training uses walk-forward validation on at least one full year of held-out data. MLflow tracks experiments, hyperparameters and model versions. DVC versions training datasets alongside code.
+
+**Serving Layer.** FastAPI exposes four endpoints: POST /forecast/plant/{plant_id} for day-ahead forecasts, POST /forecast/cluster/{cluster_id} for cluster aggregation with uncertainty propagation, GET /forecast/intraday-update for the latest revision, and GET /explain/{forecast_id} for SHAP values and templated natural language summaries. BentoML packages the model with dependencies into a containerized service. Inference runs on CPU for day-ahead batch predictions and on GPU for real-time what-if recalculation.
+
+**UI Layer.** React dashboard with Recharts for time-series visualization. Screen 1: plant/cluster forecast chart with shaded prediction intervals, toggle between solar and wind, aggregation bar. Screen 2: SHAP waterfall chart, confidence badge (High/Medium/Low), what-if sliders for cloud cover and wind speed, templated explanation text. Screen 3: overlay of model forecast, persistence and climatology with skill score summary table. Screen 4: Karnataka map with cluster heat-map, intra-day revision timestamp, high-uncertainty cluster table with driver attribution.
 
 ## Risks and Trade-offs
 
-Use only grounded trade-offs. No fabricated performance claims.
+**Synthetic data limits evaluation validity.** With masked or synthetic generation data, reported accuracy metrics do not reflect real Karnataka conditions. The system can demonstrate methodological soundness but not operational accuracy. Mitigation: report metrics relative to baselines rather than as absolute numbers; emphasize calibration and explainability over raw accuracy.
+
+**Single model across solar and wind increases complexity.** Pooling solar and wind into one TFT forces the model to learn very different power curves and weather sensitivities. A misspecified architecture could underperform separate models. Mitigation: use separate prediction heads for solar and wind within the same TFT backbone; plant-type embeddings distinguish the two regimes.
+
+**Conformal calibration assumes approximate exchangeability.** Time-series data violates strict exchangeability, especially during seasonal transitions. ACI partially addresses this but theoretical guarantees weaken. Mitigation: evaluate coverage on sliding windows rather than the full test set; flag periods where coverage drops below 85% for the 90% PI.
+
+**NWP latency may miss intra-day deadlines.** ECMWF updates arrive with 3-6 hour latency. If the 12Z run arrives at 13:15 IST, there is limited time to run inference and submit before the next revision window closes. Mitigation: pre-compute feature pipelines; TFT inference is fast (under 10 seconds for a 24-hour forecast across all clusters); schedule inference as soon as NWP data lands.
+
+**SHAP computation at inference time adds latency.** Computing SHAP values for every forecast hour across all clusters could slow the API. Mitigation: use TreeSHAP approximation for tree-based components; pre-compute SHAP for TFT during batch inference; cache explanations for the day-ahead forecast and recompute only on what-if requests.
 
 ## Round 2 Path
 
-Capture what would move from this mock-first repo toward a sandbox-backed implementation.
+Moving from mock to sandbox requires four milestones:
+
+1. **Real data integration.** Connect to actual KREDL generation data via secure FTP or API. Replace masked CSVs with SCADA exports. Integrate live NWP feeds from IMD and ECMWF. Target: 6 months of continuous data ingestion.
+
+2. **Model retraining on real data.** Train TFT-EnCQR on actual Pavagada, Chitradurga and Gadag generation records. Validate against real persistence and raw NWP baselines. Target: 12-month walk-forward evaluation with published skill scores and CRPS.
+
+3. **Satellite nowcasting pipeline.** Build INSAT-3D/3DR ingestion and cloud motion vector computation for 0-3 hour nowcasting. This enables the intra-day update screen with real satellite triggers. Target: sub-30-minute latency from satellite capture to forecast update.
+
+4. **Operator feedback loop.** Deploy a staging version at KREDL for parallel running alongside existing methods. Collect operator feedback on explanation usefulness, interval calibration and UI workflow. Iterate on SHAP summaries and what-if parameters. Target: 3-month parallel run with structured feedback sessions.
+
+5. **Compliance and audit trail.** Add forecast submission logging, version tracking for model and data, and audit reports for each day-ahead and intra-day submission. Required for regulatory acceptance by CERC/SERC forecasting compliance mandates.
