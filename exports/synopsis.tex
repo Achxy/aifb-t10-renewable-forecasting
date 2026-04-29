@@ -1,7 +1,14 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
-\usepackage{fontspec}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\else
+  \usepackage{fontspec}
+\fi
 \usepackage{titlesec}
+\usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{hyperref}
 \usepackage{parskip}
@@ -32,7 +39,7 @@
 {\LARGE\bfseries\color{darkslate} AI for Renewable Generation Forecasting}
 
 \vspace{0.5em}
-{\Large\color{section-gray} Theme T10 | Sponsor: KREDL / KSPDCL}
+{\Large\color{section-gray} Theme 10}
 
 \vspace{1.5em}
 \rule{\textwidth}{0.4pt}
@@ -48,17 +55,15 @@ Current practice relies on persistence forecasts and raw NWP-to-power conversion
 
 The hackathon constrains the solution to a forecasting layer only. No dispatch integration, no SCADA control, no live plant telemetry. Data is synthetic or masked. Outputs must be explainable: every forecast must be traceable to weather drivers. Uncertainty must be explicit and calibrated. The model must handle both solar and wind across multiple geographies without training a separate model per asset.
 
-\section{Product Narrative}
+\section{Visual Mockup}
 
-Priya arrives at the KREDL scheduling desk at 8:15 AM. The day-ahead submission deadline is 10 AM. She opens the Plant and Cluster Forecast Dashboard. The top of the screen shows a time-series chart spanning the next 24 hours. The y-axis is megawatts, the x-axis is hours. A solid blue line traces the point forecast for the Pavagada Solar Park cluster. A shaded band around it shows the 90\% prediction interval. At noon, the forecast reads 1,720 MW with an interval of [1,580, 1,860] MW. The band is narrow in the morning and widens after 2 PM, where cloud cover uncertainty increases. Priya toggles the selector from ``Pavagada Solar'' to ``Chitradurga Wind.'' The chart redraws. The wind forecast for the Chitradurga cluster shows 340 MW at 2 PM but with a much wider interval: [210, 470] MW. A confidence badge reads ``Medium'' in amber, derived from the interval width as a fraction of installed capacity. Below the chart, an aggregation bar sums all renewable clusters: ``Karnataka Total: 2,480 MW at 2 PM, 90\% PI [2,100, 2,860] MW.'' Priya notes the spread and mentally prepares to recommend 380 MW of thermal reserves to cover the downside.
+The current visual mockup shows the primary forecast dashboard as a static prototype. It presents the plant and cluster forecast view with a 24-hour generation chart, prediction interval band, summary metric cards, forecast issue metadata, and navigation into uncertainty, baseline comparison, and regional aggregation screens. The mock is intended to communicate the operator workflow and interface structure for the Theme 10 concept.
 
-She clicks on the 2 PM forecast bar to understand why the Chitradurga wind interval is so wide. The screen transitions to the Weather Driver and Uncertainty Explanation Panel. A SHAP waterfall chart dominates the view. The base value (average forecast) sits at 310 MW. A green bar shows wind speed at hub height contributing +80 MW. A red bar shows wind direction from the southwest contributing -30 MW because the cluster's turbines face west-northwest and the approaching flow is partially blocked by the Western Ghats ridge. A small red bar shows turbulence intensity reducing output by -15 MW. A gray bar labeled ``interval uncertainty'' spans the remaining gap to the prediction interval bounds, representing irreducible weather model spread. The NWP ensemble shows 5 of 21 members predicting a monsoon trough that would drop wind speeds below 4 m/s by late afternoon. That ensemble spread drives the wide upper interval. Priya reads a templated summary below the chart: ``Wind output at Chitradurga is expected to be near average tomorrow afternoon. Confidence is Medium because NWP ensemble members disagree on monsoon trough position. Wind direction from the southwest reduces output by approximately 30 MW due to terrain sheltering.'' She adjusts the what-if slider: cloud cover +20\% between 1--3 PM. The solar forecast for Pavagada drops from 1,720 MW to 1,540 MW at noon, and the prediction interval widens. She resets the slider.
+\begin{center}
+\includegraphics[width=\textwidth]{../assets/screenshots/10-mock-dashboard.png}
 
-Before submitting, Priya needs to justify switching from the current persistence-based method. She navigates to the Forecast versus Baseline Comparison View. Three overlaid time-series fill the chart: the model forecast in blue, persistence in gray, and climatology in dashed orange. Below the chart, a summary table shows relative performance on the most recent 90-day walk-forward test. The model achieves a skill score of 15--20\% over persistence for day-ahead solar nRMSE and 10--15\% for wind. Persistence itself beats climatology for 1--3 hour horizons but falls behind for day-ahead. Raw NWP-to-power (not shown on the chart but available via toggle) sits between persistence and the model, confirming that statistical correction adds value beyond physical conversion. The 90\% prediction interval coverage reads 89.4\%, close to the nominal 90\% target, confirming that intervals are calibrated. Priya copies the skill score numbers into her submission notes.
-
-At 1:30 PM, an intra-day NWP update arrives from ECMWF. Priya opens the Regional Aggregation and Intra-Day Update Screen. A map of Karnataka fills the left half. Solar clusters in Tumkur and Koppal glow yellow-orange, with intensity proportional to forecasted generation. Wind clusters in Chitradurga and Gadag show blue-green. The Pavagada cluster reads 1,680 MW, down from the morning forecast of 1,720 MW at noon. A ``Last updated'' timestamp in the corner reads ``13:15 IST, ECMWF run 12Z.'' A badge marks the revision as ``Minor'' because the change is within the previous prediction interval. On the right half, a table lists clusters with high uncertainty. Chitradurga Wind tops the list with an interval width of 260 MW (47\% of installed capacity). The ``Driver'' column reads ``monsoon trough position disagreement across ensemble members.'' Gadag Wind shows ``Medium'' uncertainty with a 180 MW interval, driven by ``wind speed gradient at Deccan Plateau edge.'' Priya checks the intra-day revision: the updated forecast for Karnataka total at 2 PM is now 2,390 MW, down from 2,480 MW, with a revised interval of [2,050, 2,730] MW. She submits the revised schedule to the exchange.
-
-At 4 PM, a cloud front passes over Pavagada faster than the morning NWP predicted. Satellite cloud motion vectors from INSAT-3DR trigger another intra-day update. The dashboard flashes a ``High'' confidence downgrade for Pavagada between 4--6 PM. The SHAP panel shows cloud cover now contributing -220 MW instead of the morning's -80 MW. Priya adjusts the thermal reserve recommendation upward for the evening peak. By end of day, she has submitted two revised schedules, each traceable to specific weather driver changes, each accompanied by calibrated uncertainty intervals that told her how much trust to place in the numbers.
+\small Figure 1. Theme 10 dashboard visual mockup.
+\end{center}
 
 \section{Architecture}
 
@@ -68,7 +73,7 @@ At 4 PM, a cloud front passes over Pavagada faster than the morning NWP predicte
 
 \textbf{Model Layer.} A Temporal Fusion Transformer (TFT) trains on pooled data from all solar plants and wind clusters. Plant-level embeddings differentiate assets without separate models. Variable selection attention identifies which weather features drive each prediction. EnCQR wraps the TFT: an ensemble of five quantile regression heads (0.05, 0.25, 0.5, 0.75, 0.95) produces initial prediction intervals, and a conformal correction on a held-out calibration set ensures nominal coverage. ACI updates calibration parameters online to handle seasonal drift. Training uses walk-forward validation on at least one full year of held-out data. MLflow tracks experiments, hyperparameters and model versions. DVC versions training datasets alongside code.
 
-\textbf{Serving Layer.} FastAPI exposes four endpoints: POST /forecast/plant/\{plant\_id\} for day-ahead forecasts, POST /forecast/cluster/\{cluster\_id\} for cluster aggregation with uncertainty propagation, GET /forecast/intraday-update for the latest revision, and GET /explain/\{forecast\_id\} for SHAP values and templated natural language summaries. BentoML packages the model with dependencies into a containerized service. Inference runs on CPU for day-ahead batch predictions and on GPU for real-time what-if recalculation.
+\textbf{Serving Layer.} FastAPI exposes four endpoints: a plant forecast endpoint for day-ahead predictions, a cluster forecast endpoint for aggregated renewable forecasts, an intra-day update endpoint for the latest revision, and an explanation endpoint for SHAP values and templated natural language summaries. BentoML packages the model with dependencies into a containerized service. Inference runs on CPU for day-ahead batch predictions and on GPU for real-time what-if recalculation.
 
 \textbf{UI Layer.} React dashboard with Recharts for time-series visualization. Screen 1: plant/cluster forecast chart with shaded prediction intervals, toggle between solar and wind, aggregation bar. Screen 2: SHAP waterfall chart, confidence badge (High/Medium/Low), what-if sliders for cloud cover and wind speed, templated explanation text. Screen 3: overlay of model forecast, persistence and climatology with skill score summary table. Screen 4: Karnataka map with cluster heat-map, intra-day revision timestamp, high-uncertainty cluster table with driver attribution.
 
