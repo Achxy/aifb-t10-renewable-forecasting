@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>T10 Mock Interface</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">T10 / KREDL / KSPDCL</p>
+          <h1>AI for Renewable Generation Forecasting</h1>
+          <p class="summary">Forecast solar and wind generation at plant and cluster level with uncertainty-aware day-ahead, intra-day, and hourly prediction views.</p>
+        </div>
+        <div class="meta-panel">
+          <span class="badge">Private mock</span>
+          <span class="badge">Notional data only</span>
+          <span class="badge">Submission scaffold</span>
+        </div>
+      </header>
+      <section class="layout">
+        <aside class="nav-panel">
+          <h2>Demo Flow</h2>
+          <nav id="screen-nav"></nav>
+        </aside>
+        <section class="content-panel">
+          <div id="screen-detail"></div>
+          <div class="support-grid">
+            <article class="card">
+              <h3>Constraints</h3>
+              <ul id="constraint-list"></ul>
+            </article>
+            <article class="card">
+              <h3>Evidence Surface</h3>
+              <p>This scaffold is intentionally lightweight. Replace the placeholder cards, charts, and tables with theme-specific notional flows before freeze.</p>
+            </article>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script>
+      window.THEME_DATA = {
+  "id": "T10",
+  "title": "AI for Renewable Generation Forecasting",
+  "sponsor": "KREDL / KSPDCL",
+  "summary": "Forecast solar and wind generation at plant and cluster level with uncertainty-aware day-ahead, intra-day, and hourly prediction views.",
+  "requiredScreens": [
+    "Plant and cluster forecast dashboard",
+    "Weather driver and uncertainty explanation panel",
+    "Forecast versus baseline comparison view",
+    "Regional aggregation and intra-day update screen"
+  ],
+  "constraints": [
+    "Use available weather plus historical generation data as a forecasting layer only.",
+    "Represent uncertainty explicitly and keep outputs operationally explainable.",
+    "Support solar and wind across multiple geographies without one-model-per-asset claims."
+  ]
+};
+    </script>
+    <script src="./app.js"></script>
+  </body>
+</html>
