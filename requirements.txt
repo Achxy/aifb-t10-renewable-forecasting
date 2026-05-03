@@ -1,0 +1,30 @@
+# Core
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# Deep Learning - TensorFlow/Keras for TFT
+tensorflow>=2.15.0
+
+# Uncertainty Quantification
+scipy>=1.11.0
+
+# Explainability
+shap>=0.44.0
+
+# API
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pydantic>=2.5.0
+
+# Data Processing
+python-dateutil>=2.8.0
+
+# Visualization (optional)
+matplotlib>=3.7.0
+
+# Experiment Tracking
+mlflow>=2.8.0
+
+# Type hints
+typing-extensions>=4.8.0
