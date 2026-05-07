@@ -1,0 +1,88 @@
+{
+  "output": "/Users/achu/Projects/aifb-t10-renewable-forecasting/exports/gridcast-karnataka-pitch.pptx",
+  "outputBytes": 287383,
+  "slideCount": 7,
+  "slideSize": {
+    "width": 1280,
+    "height": 720
+  },
+  "previewDir": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview",
+  "previewPaths": [
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-01.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-02.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-03.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-04.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-05.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-06.png",
+    "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/slide-07.png"
+  ],
+  "layoutDir": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final",
+  "layoutResults": [
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-01.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-02.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-03.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-04.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-05.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-06.layout.json"
+    },
+    {
+      "layoutPath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/layout/final/slide-07.layout.json"
+    }
+  ],
+  "contactSheet": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/preview/contact-sheet.png",
+  "slides": [
+    {
+      "index": 1,
+      "requestedSlideNumber": 1,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-01.mjs",
+      "exportName": "slide01"
+    },
+    {
+      "index": 2,
+      "requestedSlideNumber": 2,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-02.mjs",
+      "exportName": "slide02"
+    },
+    {
+      "index": 3,
+      "requestedSlideNumber": 3,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-03.mjs",
+      "exportName": "slide03"
+    },
+    {
+      "index": 4,
+      "requestedSlideNumber": 4,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-04.mjs",
+      "exportName": "slide04"
+    },
+    {
+      "index": 5,
+      "requestedSlideNumber": 5,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-05.mjs",
+      "exportName": "slide05"
+    },
+    {
+      "index": 6,
+      "requestedSlideNumber": 6,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-06.mjs",
+      "exportName": "slide06"
+    },
+    {
+      "index": 7,
+      "requestedSlideNumber": 7,
+      "modulePath": "/Users/achu/Projects/aifb-t10-renewable-forecasting/outputs/manual-20260507-gridcast/presentations/gridcast-karnataka/slides/slide-07.mjs",
+      "exportName": "slide07"
+    }
+  ]
+}

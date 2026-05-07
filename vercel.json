@@ -1,0 +1,23 @@
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/mock/index.html"
+    },
+    {
+      "source": "/demo",
+      "destination": "/mock/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/mock/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

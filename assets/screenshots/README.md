@@ -1,5 +1,8 @@
 # Screenshot Assets
 
-<!-- bootstrap: meta-aip -->
+Submission snapshots:
 
-Replace `placeholder.png` with real mock screenshots before freeze. Keep the final captured assets in this directory so the synopsis PDF can reference them consistently.
+- `gridcast-dashboard.png`
+- `gridcast-model.png`
+
+Both are PNG files under 3 MB and were captured from the local API-backed demo.

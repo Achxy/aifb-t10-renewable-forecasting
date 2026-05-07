@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="GridCast Karnataka is a probabilistic solar and wind generation forecasting layer for plant and cluster operations.">
+  <meta property="og:title" content="GridCast Karnataka">
+  <meta property="og:description" content="Plant and cluster renewable forecasts with uncertainty, explanations, and baseline validation.">
+  <title>GridCast Karnataka | Renewable Forecasting Layer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23f4f6f3'/%3E%3Cpath d='M8 28C13 17 19 12 29 9M9 31C18 30 26 25 34 16' stroke='%232f7d68' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="page-grain" aria-hidden="true"></div>
+
+  <header class="top-shell">
+    <div class="brand-block" aria-label="GridCast Karnataka">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" focusable="false">
+          <path d="M7 27C12 16 18 11 28 8" />
+          <path d="M8 31C17 30 25 25 33 15" />
+          <circle cx="11" cy="27" r="2.8" />
+          <circle cx="22" cy="17" r="2.8" />
+          <circle cx="32" cy="12" r="2.8" />
+        </svg>
+      </div>
+      <div>
+        <strong>GridCast Karnataka</strong>
+        <span>Forecasting layer for KREDL / KSPDCL</span>
+      </div>
+    </div>
+
+    <nav class="top-nav" aria-label="Primary">
+      <a href="#operations" class="nav-pill active">Operations</a>
+      <a href="#model" class="nav-pill">Model</a>
+      <a href="#submission" class="nav-pill">Submission</a>
+    </nav>
+
+    <div class="run-state">
+      <span class="state-dot"></span>
+      <span id="api-state">Checking API</span>
+    </div>
+  </header>
+
+  <main id="main" class="workspace">
+    <section id="operations" class="ops-grid" aria-labelledby="page-title">
+      <article class="hero-panel panel">
+        <div class="hero-copy">
+          <p class="eyebrow">Theme 10 · AI for renewable generation forecasting</p>
+          <h1 id="page-title">Karnataka renewable forecast console.</h1>
+          <p class="lede">Day-ahead and intra-day forecasts with calibrated uncertainty, driver attribution, and flexible aggregation. Built for masked or synthetic data, with no hosted LLM dependency.</p>
+        </div>
+
+        <div class="control-rack" aria-label="Forecast controls">
+          <div class="field-group">
+            <label for="asset-type">Asset type</label>
+            <div class="segmented" id="asset-type" role="group" aria-label="Asset type">
+              <button type="button" class="segment active" data-asset-type="solar">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"></circle><path d="M10 2v3M10 15v3M2 10h3M15 10h3M4.3 4.3l2.1 2.1M13.6 13.6l2.1 2.1M4.3 15.7l2.1-2.1M13.6 6.4l2.1-2.1"></path></svg>
+                Solar
+              </button>
+              <button type="button" class="segment" data-asset-type="wind">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9.9 9.9L5 4.5M10.1 10.1l6.4-1.7M10 10l-1.7 6.4"></path><circle cx="10" cy="10" r="1.8"></circle></svg>
+                Wind
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="asset-select">Plant or cluster</label>
+            <select id="asset-select"></select>
+          </div>
+
+          <div class="field-group">
+            <label for="issue-type">Issue</label>
+            <select id="issue-type">
+              <option value="day_ahead">Day-ahead</option>
+              <option value="intraday">Intra-day update</option>
+            </select>
+          </div>
+
+          <label class="switch-row">
+            <input id="aggregate-toggle" type="checkbox">
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span>Cluster aggregate</span>
+          </label>
+        </div>
+      </article>
+
+      <aside class="decision-panel panel">
+        <p class="eyebrow">Current operating call</p>
+        <h2 id="decision-title">Solar schedule is usable with afternoon reserve watch.</h2>
+        <p id="decision-copy">The largest uncertainty sits after peak solar, where convective cloud growth widens the interval. Keep reserve assessment tied to the upper and lower 90% band rather than the median alone.</p>
+        <div class="confidence-meter">
+          <div>
+            <span>Confidence</span>
+            <strong id="confidence-label">Medium</strong>
+          </div>
+          <div class="meter-track" aria-hidden="true"><span id="confidence-fill"></span></div>
+        </div>
+        <ol class="revision-list" id="revision-list" aria-label="Forecast revision log"></ol>
+      </aside>
+
+      <section class="forecast-panel panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Next 24 hours</p>
+            <h2 id="chart-title">Pavagada Solar Park forecast</h2>
+          </div>
+          <div class="legend-row" aria-label="Chart legend">
+            <span><i class="legend-line point"></i>Median</span>
+            <span><i class="legend-fill"></i>90% interval</span>
+            <span><i class="legend-line capacity"></i>Capacity</span>
+          </div>
+        </div>
+        <div class="chart-frame loading" id="chart-frame">
+          <svg id="forecast-chart" viewBox="0 0 960 390" role="img" aria-label="24 hour renewable generation forecast"></svg>
+          <div class="skeleton-grid" aria-hidden="true"></div>
+          <div class="empty-state" id="empty-state">
+            <strong>No forecast selected</strong>
+            <span>Choose an asset to populate the chart.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="kpi-strip" aria-label="Forecast summary">
+        <article class="metric-tile">
+          <span>Expected energy</span>
+          <strong id="kpi-energy">0 MWh</strong>
+          <small id="kpi-energy-band">90% PI pending</small>
+        </article>
+        <article class="metric-tile">
+          <span>Peak output</span>
+          <strong id="kpi-peak">0 MW</strong>
+          <small id="kpi-peak-time">Pending</small>
+        </article>
+        <article class="metric-tile">
+          <span>Capacity factor</span>
+          <strong id="kpi-cf">0%</strong>
+          <small id="kpi-cf-note">24 hour average</small>
+        </article>
+        <article class="metric-tile risk">
+          <span>Interval width</span>
+          <strong id="kpi-width">0%</strong>
+          <small id="kpi-width-note">Mean 90% width</small>
+        </article>
+      </section>
+    </section>
+
+    <section id="model" class="detail-grid" aria-label="Model evidence and decisions">
+      <article class="panel driver-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Explainability</p>
+            <h2>Operational drivers</h2>
+          </div>
+          <span class="time-chip" id="driver-time">13:00 IST</span>
+        </div>
+        <div id="driver-bars" class="driver-bars"></div>
+        <p class="narrative" id="driver-narrative">Driver narrative pending.</p>
+      </article>
+
+      <article class="panel scenario-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Scenario update</p>
+            <h2>Weather what-if</h2>
+          </div>
+          <button type="button" class="icon-button" id="reset-scenario" aria-label="Reset scenario">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 1.8-4.3M4 4v4h4"></path></svg>
+          </button>
+        </div>
+        <div class="slider-stack">
+          <label>
+            <span>Cloud cover delta <b id="cloud-readout">+0%</b></span>
+            <input id="cloud-slider" type="range" min="-35" max="35" value="0">
+          </label>
+          <label>
+            <span>Wind speed delta <b id="wind-readout">+0.0 m/s</b></span>
+            <input id="wind-slider" type="range" min="-4" max="4" step="0.1" value="0">
+          </label>
+          <label>
+            <span>GHI delta <b id="ghi-readout">+0 W/m2</b></span>
+            <input id="ghi-slider" type="range" min="-220" max="220" value="0">
+          </label>
+          <label>
+            <span>Temperature delta <b id="temp-readout">+0 C</b></span>
+            <input id="temp-slider" type="range" min="-8" max="8" value="0">
+          </label>
+        </div>
+        <div class="scenario-result">
+          <span>Adjusted median</span>
+          <strong id="scenario-adjusted">0 MW</strong>
+          <small id="scenario-delta">No movement</small>
+        </div>
+      </article>
+
+      <article class="panel map-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Aggregation</p>
+            <h2>Karnataka cluster view</h2>
+          </div>
+          <span class="time-chip" id="map-total">0 MW</span>
+        </div>
+        <svg id="region-map" viewBox="0 0 520 360" role="img" aria-label="Karnataka renewable cluster map"></svg>
+      </article>
+
+      <article class="panel validation-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Evaluation</p>
+            <h2>Baselines beaten in masked replay</h2>
+          </div>
+          <span class="time-chip" id="coverage-chip">0% coverage</span>
+        </div>
+        <svg id="validation-chart" viewBox="0 0 520 260" role="img" aria-label="Validation metric comparison"></svg>
+        <p class="narrative">The sandbox replay adds deterministic forecast-issue perturbations so repeated synthetic data cannot make persistence artificially perfect. Replace the replay target with real SCADA to score production accuracy.</p>
+      </article>
+
+      <article class="panel architecture-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Architecture</p>
+            <h2>Layer beside existing systems</h2>
+          </div>
+        </div>
+        <div class="pipeline" aria-label="Forecasting architecture">
+          <div><span>1</span><strong>Weather + masked SCADA</strong><small>NWP, satellite, plant meter history</small></div>
+          <div><span>2</span><strong>Global learner</strong><small>Asset, geography, season and physics features</small></div>
+          <div><span>3</span><strong>Quantile calibration</strong><small>50% and 90% intervals by horizon</small></div>
+          <div><span>4</span><strong>Operator outputs</strong><small>Forecast, drivers, reserve-aware ranges</small></div>
+        </div>
+      </article>
+    </section>
+
+    <section id="submission" class="submission-panel panel" aria-labelledby="submission-title">
+      <div class="submission-copy">
+        <p class="eyebrow">Hackathon package</p>
+        <h2 id="submission-title">Paste-ready submission fields</h2>
+        <p class="narrative">All generated files live in this repository so the final upload can be assembled without changing the solution.</p>
+      </div>
+      <dl class="submission-list">
+        <div>
+          <dt>Title</dt>
+          <dd>GridCast Karnataka: Probabilistic Solar and Wind Forecasting Layer</dd>
+        </div>
+        <div>
+          <dt>Theme</dt>
+          <dd>Theme 10 - AI for Renewable Generation Forecasting by KREDL / KSPDCL</dd>
+        </div>
+        <div>
+          <dt>Presentation</dt>
+          <dd>exports/gridcast-karnataka-pitch.pptx</dd>
+        </div>
+        <div>
+          <dt>Snapshots</dt>
+          <dd>assets/screenshots/gridcast-dashboard.png and assets/screenshots/gridcast-model.png</dd>
+        </div>
+        <div>
+          <dt>Source code</dt>
+          <dd>exports/gridcast-karnataka-source.zip</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <div class="toast" id="error-toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

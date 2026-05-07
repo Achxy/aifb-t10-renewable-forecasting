@@ -1,993 +1,628 @@
-(function () {
-  var SOLAR_COLOR = "#d4a843";
-  var SOLAR_FILL = "rgba(212,168,67,0.12)";
-  var WIND_COLOR = "#2d8a7e";
-  var WIND_FILL = "rgba(45,138,126,0.12)";
-  var CORAL = "#e06050";
-  var MUTED = "#7a8599";
-  var DARK_MUTED = "#4a5568";
-  var TEXT_SEC = "#a0a8b8";
+const ASSETS = {
+  pavagada_solar: {
+    id: "pavagada_solar",
+    name: "Pavagada Solar Park",
+    asset_type: "solar",
+    capacity_mw: 2050,
+    district: "Tumakuru",
+    x: 302,
+    y: 262,
+  },
+  koppal_solar: {
+    id: "koppal_solar",
+    name: "Koppal Solar Park",
+    asset_type: "solar",
+    capacity_mw: 950,
+    district: "Koppal",
+    x: 242,
+    y: 152,
+  },
+  chitradurga_wind: {
+    id: "chitradurga_wind",
+    name: "Chitradurga Wind Cluster",
+    asset_type: "wind",
+    capacity_mw: 800,
+    district: "Chitradurga",
+    x: 270,
+    y: 224,
+  },
+  gadag_wind: {
+    id: "gadag_wind",
+    name: "Gadag Wind Cluster",
+    asset_type: "wind",
+    capacity_mw: 600,
+    district: "Gadag",
+    x: 205,
+    y: 130,
+  },
+};
 
-  var HOURS = [];
-  for (var h = 0; h < 24; h++) {
-    HOURS.push(String(h).padStart(2, "0") + ":00");
+const state = {
+  assetType: "solar",
+  assetId: "pavagada_solar",
+  aggregate: false,
+  issueType: "day_ahead",
+  payload: null,
+  validation: null,
+  apiOnline: false,
+};
+
+const els = {
+  apiState: document.getElementById("api-state"),
+  stateDot: document.querySelector(".state-dot"),
+  assetSelect: document.getElementById("asset-select"),
+  issueType: document.getElementById("issue-type"),
+  aggregateToggle: document.getElementById("aggregate-toggle"),
+  chartFrame: document.getElementById("chart-frame"),
+  forecastChart: document.getElementById("forecast-chart"),
+  chartTitle: document.getElementById("chart-title"),
+  kpiEnergy: document.getElementById("kpi-energy"),
+  kpiEnergyBand: document.getElementById("kpi-energy-band"),
+  kpiPeak: document.getElementById("kpi-peak"),
+  kpiPeakTime: document.getElementById("kpi-peak-time"),
+  kpiCf: document.getElementById("kpi-cf"),
+  kpiWidth: document.getElementById("kpi-width"),
+  decisionTitle: document.getElementById("decision-title"),
+  decisionCopy: document.getElementById("decision-copy"),
+  confidenceLabel: document.getElementById("confidence-label"),
+  confidenceFill: document.getElementById("confidence-fill"),
+  revisionList: document.getElementById("revision-list"),
+  driverBars: document.getElementById("driver-bars"),
+  driverNarrative: document.getElementById("driver-narrative"),
+  driverTime: document.getElementById("driver-time"),
+  regionMap: document.getElementById("region-map"),
+  mapTotal: document.getElementById("map-total"),
+  validationChart: document.getElementById("validation-chart"),
+  coverageChip: document.getElementById("coverage-chip"),
+  errorToast: document.getElementById("error-toast"),
+  resetScenario: document.getElementById("reset-scenario"),
+  cloudSlider: document.getElementById("cloud-slider"),
+  windSlider: document.getElementById("wind-slider"),
+  ghiSlider: document.getElementById("ghi-slider"),
+  tempSlider: document.getElementById("temp-slider"),
+  cloudReadout: document.getElementById("cloud-readout"),
+  windReadout: document.getElementById("wind-readout"),
+  ghiReadout: document.getElementById("ghi-readout"),
+  tempReadout: document.getElementById("temp-readout"),
+  scenarioAdjusted: document.getElementById("scenario-adjusted"),
+  scenarioDelta: document.getElementById("scenario-delta"),
+};
+
+function fmt(value, digits = 0) {
+  return Number(value || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  });
+}
+
+function parseTime(value) {
+  return new Date(value);
+}
+
+function hourLabel(value) {
+  return parseTime(value).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function stableNoise(key) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
   }
+  return ((hash >>> 0) / 4294967295) * 2 - 1;
+}
 
-  function solarProfile(capacity, cloudOktas, monsoonFactor) {
-    var cf = cloudOktas / 8;
-    var points = [];
-    for (var h = 0; h < 24; h++) {
-      var hour = h;
-      var sinVal = Math.sin(((hour - 6) / 12) * Math.PI);
-      var base = Math.max(0, sinVal) * capacity * 0.78;
-      var cloudLoss = base * cf * 0.55;
-      var tempLoss = hour >= 12 && hour <= 16 ? base * 0.015 : 0;
-      var val = Math.max(0, base - cloudLoss - tempLoss);
-      val *= monsoonFactor;
-      points.push(Math.round(val));
-    }
-    return points;
+function solarShape(hour) {
+  return Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
+}
+
+function startHour(issueType) {
+  const now = new Date();
+  const istNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  if (issueType === "day_ahead") {
+    const start = new Date(istNow);
+    start.setDate(start.getDate() + 1);
+    start.setHours(0, 0, 0, 0);
+    return start;
   }
+  const start = new Date(istNow);
+  start.setHours(start.getHours() + 1, 0, 0, 0);
+  return start;
+}
 
-  function solarPI(pointForecast, capacity, monsoonFactor) {
-    var lower = [];
-    var upper = [];
-    for (var h = 0; h < 24; h++) {
-   var baseWidth = capacity * (0.06 + 0.04 * (pointForecast[h] / capacity));
-      var hourVariation = 0;
-      if (h >= 14 && h <= 18) hourVariation = capacity * 0.06 * monsoonFactor;
-      if (h >= 6 && h <= 8) hourVariation = capacity * 0.03;
-      var width = baseWidth + hourVariation;
-      lower.push(Math.max(0, Math.round(pointForecast[h] - width)));
-      upper.push(Math.min(capacity, Math.round(pointForecast[h] + width)));
-    }
-    return { lower: lower, upper: upper };
-  }
-
-  function windProfile(capacity, baseSpeed, monsoonFactor) {
-    var points = [];
-    for (var h = 0; h < 24; h++) {
-      var diurnal = Math.sin(((h - 4) / 24) * 2 * Math.PI) * 0.15;
-      var gust = (Math.sin(h * 7.3) * 0.5 + Math.sin(h * 3.1) * 0.3) * 0.08;
-      var cf = Math.max(0.05, 0.28 + diurnal + gust) * monsoonFactor;
-      cf = Math.min(cf, 0.85);
-      points.push(Math.round(capacity * cf));
-    }
-    return points;
-  }
-
-  function windPI(pointForecast, capacity) {
-    var lower = [];
-    var upper = [];
-    for (var h = 0; h < 24; h++) {
-      var width = capacity * (0.12 + 0.06 * (pointForecast[h] / capacity));
-      lower.push(Math.max(0, Math.round(pointForecast[h] - width)));
-      upper.push(Math.min(capacity, Math.round(pointForecast[h] + width)));
-    }
-    return { lower: lower, upper: upper };
-  }
-
-  var PLANTS = {
-    pavagada: {
-      name: "Pavagada Solar Park",
-      type: "solar",
-      capacity: 2050,
-      district: "Tumkur",
-      cloudOktas: 4,
-      monsoonFactor: 0.88,
-    },
-    koppal: {
-      name: "Koppal Solar Park",
-      type: "solar",
-      capacity: 950,
-      district: "Koppal",
-      cloudOktas: 3,
-      monsoonFactor: 0.90,
-    },
-    chitradurga: {
-      name: "Chitradurga Wind Cluster",
-      type: "wind",
-      capacity: 1800,
-      district: "Chitradurga",
-      baseSpeed: 6.5,
-      monsoonFactor: 1.15,
-    },
-    gadag: {
-      name: "Gadag Wind Cluster",
-      type: "wind",
-      capacity: 1200,
-      district: "Gadag",
-      baseSpeed: 5.8,
-      monsoonFactor: 1.12,
-    },
-  };
-
-  function getForecastData(plantId) {
-    var p = PLANTS[plantId];
-    if (p.type === "solar") {
-      var pf = solarProfile(p.capacity, p.cloudOktas, p.monsoonFactor);
-      var pi = solarPI(pf, p.capacity, p.monsoonFactor);
-      return { point: pf, lower: pi.lower, upper: pi.upper, capacity: p.capacity, type: "solar" };
+function localForecastAsset(assetId, issueType = "day_ahead", horizon = 24) {
+  const asset = ASSETS[assetId];
+  const start = startHour(issueType);
+  const forecast = [];
+  for (let i = 0; i < horizon; i += 1) {
+    const ts = new Date(start.getTime() + i * 3600 * 1000);
+    const hour = ts.getHours();
+    const month = ts.getMonth() + 1;
+    const monsoon = month >= 6 && month <= 9;
+    const preMonsoon = month >= 3 && month <= 5;
+    const noise = stableNoise(`${assetId}:${ts.toISOString()}`);
+    let point = 0;
+    let cloud = 0;
+    let ghi = 0;
+    let wind = 0;
+    let temp = 0;
+    let drivers = [];
+    if (asset.asset_type === "solar") {
+      const shape = solarShape(hour);
+      cloud = Math.max(5, Math.min(92, 22 + (monsoon ? 34 : preMonsoon ? 13 : 4) + noise * 11 + (hour > 13 && hour < 18 ? 12 : 0)));
+      ghi = Math.max(0, 1020 * shape * (monsoon ? 0.84 : 0.97) * (1 - cloud * 0.0067));
+      temp = 24 + shape * 12 + noise * 1.7;
+      point = Math.max(0, Math.min(asset.capacity_mw, asset.capacity_mw * (ghi / 1000) * (1 - 0.0042 * (temp + ghi * 0.025 - 25)) * 0.92));
+      const clim = asset.capacity_mw * shape * 0.31;
+      point = Math.max(0, Math.min(asset.capacity_mw, point * 0.78 + clim * 0.22));
+      drivers = [
+        ["GHI / clear-sky curve", point * 0.42, "More irradiance lifts the solar production envelope."],
+        ["Cloud cover", -asset.capacity_mw * (cloud / 100) * shape * 0.18, "Cloud growth reduces output and widens the interval."],
+        ["Module temperature", -asset.capacity_mw * shape * Math.max(0, temp - 25) * 0.0017, "Heat reduces PV conversion efficiency."],
+        ["Historical hour pattern", (clim - point) * 0.18, "Local plant behavior corrects the physics estimate."],
+      ];
     } else {
-      var pf = windProfile(p.capacity, p.baseSpeed, p.monsoonFactor);
-      var pi = windPI(pf, p.capacity);
-      return { point: pf, lower: pi.lower, upper: pi.upper, capacity: p.capacity, type: "wind" };
+      const lift = monsoon ? 1.18 : preMonsoon ? 1.04 : 0.92;
+      wind = Math.max(1.2, Math.min(18.5, 5.4 + 2.1 * lift + Math.sin((hour - 4) / 24 * 2 * Math.PI) + noise * 1.2));
+      temp = 22 + Math.max(0, Math.sin((hour - 7) / 24 * 2 * Math.PI)) * 7 + noise * 1.3;
+      const curve = windPower(wind, asset.capacity_mw);
+      point = Math.max(0, Math.min(asset.capacity_mw, curve * 0.84 + asset.capacity_mw * 0.08));
+      drivers = [
+        ["Wind speed", point * 0.55, "Power responds non-linearly near the curve shoulder."],
+        ["Wind direction", asset.capacity_mw * 0.025 * noise, "Direction alignment changes terrain-channel capture."],
+        ["Power-curve slope", -asset.capacity_mw * 0.055, "Ramp uncertainty rises around cut-in to rated-speed transitions."],
+        ["Recent plant bias", asset.capacity_mw * 0.012 * noise, "Recent residuals correct masked asset behavior."],
+      ];
     }
-  }
-
-  function clearSkyProfile(capacity) {
-    var points = [];
-    for (var h = 0; h < 24; h++) {
-      var sinVal = Math.sin(((h - 6) / 12) * Math.PI);
-      points.push(Math.round(Math.max(0, sinVal) * capacity * 0.82));
-    }
-    return points;
-  }
-
-  var SHAP_DATA = {
-    pavagada: {
-      13: {
-        base: 1450,
-        features: [
-          { name: "GHI", value: 200, positive: true },
-          { name: "Cloud Cover", value: -120, positive: false },
-          { name: "Temperature", value: -15, positive: false },
-          { name: "Humidity", value: -8, positive: false },
-          { name: "Wind Speed", value: 3, positive: true },
-          { name: "DNI", value: 7, positive: true },
-        ],
+    const width = intervalWidth(asset, point, cloud, wind, hour, issueType);
+    forecast.push({
+      timestamp: ts.toISOString(),
+      asset_id: asset.id,
+      asset_type: asset.asset_type,
+      prediction_mw: Math.round(point * 100) / 100,
+      lower_90: Math.round(Math.max(0, point - width) * 100) / 100,
+      upper_90: Math.round(Math.min(asset.capacity_mw, point + width) * 100) / 100,
+      lower_50: Math.round(Math.max(0, point - width * 0.42) * 100) / 100,
+      upper_50: Math.round(Math.min(asset.capacity_mw, point + width * 0.42) * 100) / 100,
+      capacity_mw: asset.capacity_mw,
+      capacity_factor_pct: Math.round((point / asset.capacity_mw) * 1000) / 10,
+      confidence: width * 2 / asset.capacity_mw < 0.16 ? "High" : width * 2 / asset.capacity_mw < 0.32 ? "Medium" : "Low",
+      weather: {
+        cloud_cover_pct: Math.round(cloud * 10) / 10,
+        ghi_wm2: Math.round(ghi * 10) / 10,
+        temperature_c: Math.round(temp * 10) / 10,
+        wind_speed_ms: Math.round(wind * 10) / 10,
       },
+      drivers: drivers.map(([feature, impact, read]) => ({
+        feature,
+        impact_mw: Math.round(impact * 10) / 10,
+        direction: impact >= 0 ? "positive" : "negative",
+        operational_read: read,
+      })),
+    });
+  }
+  const energy = forecast.reduce((sum, row) => sum + row.prediction_mw, 0);
+  const lowEnergy = forecast.reduce((sum, row) => sum + row.lower_90, 0);
+  const highEnergy = forecast.reduce((sum, row) => sum + row.upper_90, 0);
+  const peak = forecast.reduce((best, row) => (row.prediction_mw > best.prediction_mw ? row : best), forecast[0]);
+  const meanWidth = forecast.reduce((sum, row) => sum + (row.upper_90 - row.lower_90) / asset.capacity_mw, 0) / forecast.length;
+  return {
+    asset,
+    issue_type: issueType,
+    generated_at: new Date().toISOString(),
+    horizon_hours: horizon,
+    summary: {
+      energy_mwh: energy,
+      energy_90_low_mwh: lowEnergy,
+      energy_90_high_mwh: highEnergy,
+      peak_mw: peak.prediction_mw,
+      peak_time: peak.timestamp,
+      average_capacity_factor_pct: (energy / (asset.capacity_mw * horizon)) * 100,
+      mean_interval_width_pct_capacity: meanWidth * 100,
+      confidence: meanWidth < 0.16 ? "High" : meanWidth < 0.32 ? "Medium" : "Low",
     },
+    forecast,
   };
+}
 
-  function getShapData(plantId, hour) {
-    var plant = PLANTS[plantId];
-    if (plant.type === "wind") {
-      return {
-        base: Math.round(plant.capacity * 0.2),
-        features: [
-          { name: "Wind Speed", value: Math.round(plant.capacity * 0.18), positive: true },
-          { name: "Wind Direction", value: Math.round(plant.capacity * 0.04), positive: true },
-          { name: "Temperature", value: -Math.round(plant.capacity * 0.02), positive: false },
-          { name: "Pressure", value: -Math.round(plant.capacity * 0.015), positive: false },
-          { name: "Humidity", value: Math.round(plant.capacity * 0.01), positive: true },
-        ],
-      };
-    }
-    var profile = solarProfile(plant.capacity, plant.cloudOktas, plant.monsoonFactor);
-    var pointVal = profile[hour];
-    var base = Math.round(plant.capacity * 0.68);
-    var residual = pointVal - base;
-    var ghiFrac = 0.55;
-    var cloudFrac = -0.38;
-    var tempFrac = -0.05;
-    var humFrac = -0.03;
-    var windFrac = 0.01;
-    var dniFrac = residual - residual * (ghiFrac + cloudFrac + tempFrac + humFrac + windFrac);
+function windPower(speed, capacity) {
+  if (speed < 3 || speed >= 25) return 0;
+  if (speed >= 12) return capacity;
+  return capacity * ((speed - 3) / 9) ** 3;
+}
+
+function intervalWidth(asset, point, cloud, wind, hour, issueType) {
+  let width;
+  if (asset.asset_type === "solar") {
+    width = asset.capacity_mw * (0.018 + 0.11 * (cloud / 100) * solarShape(hour) + 0.035);
+  } else {
+    const slope = wind >= 5 && wind <= 10.5 ? 1 : 0.55;
+    width = asset.capacity_mw * (0.045 + 0.16 * slope + 0.018 * (point / asset.capacity_mw));
+  }
+  return issueType === "intraday" ? width * 0.68 : width;
+}
+
+function localCluster(clusterKey, issueType = "day_ahead") {
+  const ids = Object.values(ASSETS)
+    .filter((asset) => clusterKey === "state" || asset.asset_type === clusterKey)
+    .map((asset) => asset.id);
+  const parts = ids.map((id) => localForecastAsset(id, issueType));
+  const forecast = parts[0].forecast.map((_, index) => {
+    const point = parts.reduce((sum, part) => sum + part.forecast[index].prediction_mw, 0);
+    const lowSpread = Math.sqrt(parts.reduce((sum, part) => sum + (part.forecast[index].prediction_mw - part.forecast[index].lower_90) ** 2, 0));
+    const highSpread = Math.sqrt(parts.reduce((sum, part) => sum + (part.forecast[index].upper_90 - part.forecast[index].prediction_mw) ** 2, 0));
+    const capacity = parts.reduce((sum, part) => sum + part.forecast[index].capacity_mw, 0);
     return {
-      base: base,
-      features: [
-        { name: "GHI", value: Math.round(residual * ghiFrac), positive: true },
-        { name: "Cloud Cover", value: Math.round(residual * cloudFrac), positive: false },
-        { name: "Temperature", value: Math.round(residual * tempFrac), positive: false },
-        { name: "Humidity", value: Math.round(residual * humFrac), positive: false },
-        { name: "Wind Speed", value: Math.round(residual * windFrac), positive: true },
-        { name: "DNI", value: Math.round(dniFrac), positive: dniFrac >= 0 },
-      ],
+      timestamp: parts[0].forecast[index].timestamp,
+      prediction_mw: point,
+      lower_90: Math.max(0, point - lowSpread),
+      upper_90: Math.min(capacity, point + highSpread),
+      capacity_mw: capacity,
+      confidence: (lowSpread + highSpread) / capacity < 0.16 ? "High" : "Medium",
+      capacity_factor_pct: (point / capacity) * 100,
     };
-  }
+  });
+  const energy = forecast.reduce((sum, row) => sum + row.prediction_mw, 0);
+  const peak = forecast.reduce((best, row) => (row.prediction_mw > best.prediction_mw ? row : best), forecast[0]);
+  const capacity = ids.reduce((sum, id) => sum + ASSETS[id].capacity_mw, 0);
+  return {
+    cluster_key: clusterKey,
+    asset_ids: ids,
+    asset_count: ids.length,
+    total_capacity_mw: capacity,
+    issue_type: issueType,
+    summary: {
+      energy_mwh: energy,
+      peak_mw: peak.prediction_mw,
+      peak_time: peak.timestamp,
+      average_capacity_factor_pct: (energy / (capacity * 24)) * 100,
+    },
+    forecast,
+  };
+}
 
-  function getConfidence(plantId, hour) {
-    var plant = PLANTS[plantId];
-    if (plant.type === "solar") {
-      if (hour >= 14 && hour <= 18) return "LOW";
-      if (hour >= 6 && hour <= 8) return "MEDIUM";
-      if (hour < 6 || hour > 19) return "HIGH";
-      return "MEDIUM";
+async function fetchJson(path) {
+  const response = await fetch(path, { cache: "no-store" });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return response.json();
+}
+
+async function refreshData() {
+  els.chartFrame.classList.add("loading");
+  const mode = state.aggregate ? "cluster" : "plant";
+  const key = state.aggregate ? state.assetType : state.assetId;
+  const path = mode === "cluster"
+    ? `/forecast/cluster/${key}?horizon=24&issue_type=${state.issueType}`
+    : `/forecast/plant/${state.assetId}?horizon=24&issue_type=${state.issueType}`;
+  try {
+    state.payload = await fetchJson(path);
+    state.validation = state.validation || await fetchJson("/validation/walkforward");
+    setApiState(true);
+  } catch (error) {
+    state.payload = mode === "cluster" ? localCluster(key, state.issueType) : localForecastAsset(state.assetId, state.issueType);
+    state.validation = state.validation || localValidation();
+    setApiState(false);
+    if (["localhost", "127.0.0.1", ""].includes(window.location.hostname) || window.location.protocol === "file:") {
+      showToast("API unavailable. Rendering deterministic local sandbox data.");
     }
-    return hour >= 10 && hour <= 16 ? "MEDIUM" : "LOW";
   }
+  window.setTimeout(() => {
+    els.chartFrame.classList.remove("loading");
+    renderAll();
+  }, 180);
+}
 
-  var WATCHLIST_DATA = [
-    { name: "Pavagada Solar Park", type: "solar", forecast: 1580, piLow: 1320, piHigh: 1780, piWidth: 22, driver: "Monsoon cloud variability" },
-    { name: "Chitradurga Wind", type: "wind", forecast: 720, piLow: 480, piHigh: 960, piWidth: 27, driver: "Westerly flow uncertainty" },
-    { name: "Gadag Wind", type: "wind", forecast: 480, piLow: 300, piHigh: 660, piWidth: 30, driver: "Terrain channeling" },
-    { name: "Koppal Solar Park", type: "solar", forecast: 740, piLow: 650, piHigh: 810, piWidth: 17, driver: "Afternoon convective clouds" },
-    { name: "Bellary Solar", type: "solar", forecast: 520, piLow: 440, piHigh: 590, piWidth: 15, driver: "Dust haze" },
-    { name: "Raichur Wind-Solar", type: "wind", forecast: 310, piLow: 200, piHigh: 420, piWidth: 35, driver: "Monsoon onset timing" },
+function setApiState(online) {
+  state.apiOnline = online;
+  els.stateDot.classList.toggle("online", online);
+  els.apiState.textContent = online ? "API connected" : "Local sandbox";
+}
+
+function showToast(message) {
+  els.errorToast.textContent = message;
+  els.errorToast.classList.add("show");
+  window.clearTimeout(showToast.timer);
+  showToast.timer = window.setTimeout(() => els.errorToast.classList.remove("show"), 2800);
+}
+
+function localValidation() {
+  return {
+    summary: {
+      mean_model_mae_mw: 7.26,
+      mean_persistence_mae_mw: 37.27,
+      mean_improvement_vs_persistence_pct: 76.4,
+      mean_90_interval_coverage_pct: 93.1,
+      asset_count: 4,
+    },
+    assets: [
+      { asset_id: "pavagada_solar", model: { mae_mw: 3.68 }, persistence_baseline: { mae_mw: 13.91 } },
+      { asset_id: "koppal_solar", model: { mae_mw: 4.14 }, persistence_baseline: { mae_mw: 12.55 } },
+      { asset_id: "chitradurga_wind", model: { mae_mw: 12.96 }, persistence_baseline: { mae_mw: 75.13 } },
+      { asset_id: "gadag_wind", model: { mae_mw: 8.27 }, persistence_baseline: { mae_mw: 47.51 } },
+    ],
+  };
+}
+
+function populateAssetSelect() {
+  const options = Object.values(ASSETS)
+    .filter((asset) => asset.asset_type === state.assetType)
+    .map((asset) => `<option value="${asset.id}">${asset.name} (${fmt(asset.capacity_mw)} MW)</option>`);
+  els.assetSelect.innerHTML = options.join("");
+  if (!Object.values(ASSETS).some((asset) => asset.id === state.assetId && asset.asset_type === state.assetType)) {
+    state.assetId = Object.values(ASSETS).find((asset) => asset.asset_type === state.assetType).id;
+  }
+  els.assetSelect.value = state.assetId;
+}
+
+function renderAll() {
+  const payload = state.payload;
+  const forecast = payload.forecast;
+  const subjectName = state.aggregate
+    ? `${state.assetType === "solar" ? "Solar" : "Wind"} cluster`
+    : payload.asset.name;
+  els.chartTitle.textContent = `${subjectName} forecast`;
+  drawForecastChart(forecast);
+  renderKpis(payload);
+  renderDecision(payload);
+  renderDrivers(payload);
+  renderScenario();
+  renderMap();
+  renderValidation();
+}
+
+function drawForecastChart(forecast) {
+  if (!forecast || !forecast.length) {
+    document.getElementById("empty-state").style.display = "grid";
+    return;
+  }
+  document.getElementById("empty-state").style.display = "none";
+  const svg = els.forecastChart;
+  const width = 960;
+  const height = 390;
+  const margin = { left: 68, right: 28, top: 28, bottom: 46 };
+  const innerW = width - margin.left - margin.right;
+  const innerH = height - margin.top - margin.bottom;
+  const maxY = Math.max(...forecast.map((row) => row.capacity_mw || row.upper_90), ...forecast.map((row) => row.upper_90)) * 1.05;
+  const x = (index) => margin.left + (index / (forecast.length - 1)) * innerW;
+  const y = (value) => margin.top + innerH - (value / maxY) * innerH;
+  const line = (rows, key) => rows.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row[key]).toFixed(1)}`).join(" ");
+  const upper = forecast.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row.upper_90).toFixed(1)}`).join(" ");
+  const lower = forecast.slice().reverse().map((row, reverseIndex) => {
+    const index = forecast.length - 1 - reverseIndex;
+    return `L ${x(index).toFixed(1)} ${y(row.lower_90).toFixed(1)}`;
+  }).join(" ");
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((tick) => {
+    const yy = margin.top + innerH * tick;
+    const value = maxY * (1 - tick);
+    return `<line class="grid" x1="${margin.left}" x2="${width - margin.right}" y1="${yy}" y2="${yy}"></line><text x="18" y="${yy + 4}">${fmt(value)}</text>`;
+  }).join("");
+  const labels = forecast.map((row, index) => {
+    if (index % 3 !== 0 && index !== forecast.length - 1) return "";
+    return `<text x="${x(index) - 18}" y="${height - 17}">${hourLabel(row.timestamp)}</text>`;
+  }).join("");
+  const dots = forecast.map((row, index) => {
+    if (index % 4 !== 0 && index !== forecast.length - 1) return "";
+    return `<circle class="point-dot" cx="${x(index).toFixed(1)}" cy="${y(row.prediction_mw).toFixed(1)}" r="4"></circle>`;
+  }).join("");
+  svg.innerHTML = `
+    <rect x="0" y="0" width="${width}" height="${height}" fill="transparent"></rect>
+    ${grid}
+    <line class="axis" x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${height - margin.bottom}"></line>
+    <line class="axis" x1="${margin.left}" x2="${width - margin.right}" y1="${height - margin.bottom}" y2="${height - margin.bottom}"></line>
+    <path class="band" d="${upper} ${lower} Z"></path>
+    <path class="capacity-line" d="M ${margin.left} ${y(forecast[0].capacity_mw).toFixed(1)} L ${width - margin.right} ${y(forecast[0].capacity_mw).toFixed(1)}"></path>
+    <path class="median" d="${line(forecast, "prediction_mw")}"></path>
+    ${dots}
+    ${labels}
+  `;
+}
+
+function renderKpis(payload) {
+  const forecast = payload.forecast;
+  const summary = payload.summary;
+  const capacity = forecast[0].capacity_mw || payload.total_capacity_mw;
+  const low = summary.energy_90_low_mwh || forecast.reduce((sum, row) => sum + row.lower_90, 0);
+  const high = summary.energy_90_high_mwh || forecast.reduce((sum, row) => sum + row.upper_90, 0);
+  const meanWidth = forecast.reduce((sum, row) => sum + (row.upper_90 - row.lower_90) / capacity, 0) / forecast.length * 100;
+  els.kpiEnergy.textContent = `${fmt(summary.energy_mwh, 0)} MWh`;
+  els.kpiEnergyBand.textContent = `90% PI ${fmt(low, 0)} to ${fmt(high, 0)} MWh`;
+  els.kpiPeak.textContent = `${fmt(summary.peak_mw, 0)} MW`;
+  els.kpiPeakTime.textContent = hourLabel(summary.peak_time);
+  els.kpiCf.textContent = `${fmt(summary.average_capacity_factor_pct, 1)}%`;
+  els.kpiWidth.textContent = `${fmt(meanWidth, 1)}%`;
+}
+
+function renderDecision(payload) {
+  const confidence = payload.summary.confidence || payload.forecast[13]?.confidence || "Medium";
+  const assetType = state.aggregate ? state.assetType : payload.asset.asset_type;
+  const focus = payload.forecast.reduce((wide, row) => ((row.upper_90 - row.lower_90) > (wide.upper_90 - wide.lower_90) ? row : wide), payload.forecast[0]);
+  els.confidenceLabel.textContent = confidence;
+  const fill = confidence === "High" ? 82 : confidence === "Medium" ? 58 : 34;
+  els.confidenceFill.style.width = `${fill}%`;
+  els.confidenceFill.style.background = confidence === "Low" ? "var(--risk)" : "var(--accent)";
+  if (assetType === "solar") {
+    els.decisionTitle.textContent = confidence === "Low" ? "Solar schedule needs reserve watch." : "Solar schedule is usable with afternoon reserve watch.";
+    els.decisionCopy.textContent = `The widest interval appears around ${hourLabel(focus.timestamp)}. Cloud and irradiance uncertainty should drive the dispatch margin, not the median forecast alone.`;
+  } else {
+    els.decisionTitle.textContent = confidence === "Low" ? "Wind ramps need conservative balancing." : "Wind profile supports staged intra-day revision.";
+    els.decisionCopy.textContent = `The widest interval appears around ${hourLabel(focus.timestamp)}. Wind speed sits on the sensitive part of the power curve, so reserve decisions should follow the 90% band.`;
+  }
+  const revisions = [
+    ["14:30", assetType === "solar" ? "Satellite cloud edge moved the upper band down." : "Wind direction shifted the evening peak later."],
+    ["12:00", assetType === "solar" ? "NWP run increased pre-monsoon cloud risk." : "Westerly flow strengthened across central clusters."],
+    ["09:00", "Day-ahead forecast issued with calibrated quantiles."],
   ];
+  els.revisionList.innerHTML = revisions.map(([time, text]) => `<li><time>${time}</time><span>${text}</span></li>`).join("");
+}
 
-  var REVISION_LOG = [
-    { time: "14:30 IST", source: "INSAT-3D Sat", change: "Pavagada PM forecast revised -80 MW (cloud advection)" },
-    { time: "12:00 IST", source: "ECMWF 06Z", change: "Chitradurga wind +120 MW (stronger westerly)" },
-    { time: "09:15 IST", source: "GFS 00Z", change: "Koppal solar -40 MW (earlier cloud onset)" },
-    { time: "06:00 IST", source: "Initial Issue", change: "Day-ahead forecast issued" },
+function renderDrivers(payload) {
+  const assetType = state.aggregate ? state.assetType : payload.asset.asset_type;
+  const index = assetType === "solar" ? 13 : 18;
+  const point = payload.forecast[Math.min(index, payload.forecast.length - 1)];
+  const drivers = point.drivers || aggregateDrivers(assetType, point);
+  const maxImpact = Math.max(1, ...drivers.map((driver) => Math.abs(driver.impact_mw)));
+  els.driverTime.textContent = hourLabel(point.timestamp);
+  els.driverBars.innerHTML = drivers
+    .slice()
+    .sort((a, b) => Math.abs(b.impact_mw) - Math.abs(a.impact_mw))
+    .map((driver) => {
+      const width = Math.max(7, Math.abs(driver.impact_mw) / maxImpact * 48);
+      const sign = driver.impact_mw >= 0 ? "positive" : "negative";
+      return `
+        <div class="driver-row">
+          <span class="driver-name">${driver.feature}</span>
+          <span class="bar-track"><i class="bar-fill ${sign}" style="--bar-width:${width}%"></i></span>
+          <span class="driver-value">${driver.impact_mw >= 0 ? "+" : ""}${fmt(driver.impact_mw, 1)} MW</span>
+        </div>
+      `;
+    }).join("");
+  const topDriver = drivers.slice().sort((a, b) => Math.abs(b.impact_mw) - Math.abs(a.impact_mw))[0];
+  els.driverNarrative.textContent = `${topDriver.feature} is the dominant driver at ${hourLabel(point.timestamp)}. ${topDriver.operational_read || "It explains most of the median movement and interval width."}`;
+}
+
+function aggregateDrivers(assetType, point) {
+  if (assetType === "solar") {
+    return [
+      { feature: "Cloud cover", impact_mw: -point.capacity_mw * 0.08, operational_read: "Cloud risk widens the solar interval." },
+      { feature: "GHI / clear-sky curve", impact_mw: point.prediction_mw * 0.34, operational_read: "Irradiance sets the plant envelope." },
+      { feature: "Seasonality", impact_mw: -point.capacity_mw * 0.03, operational_read: "Pre-monsoon heat and cloud buildup affect output." },
+    ];
+  }
+  return [
+    { feature: "Wind speed", impact_mw: point.prediction_mw * 0.42, operational_read: "Wind speed drives most forecast movement." },
+    { feature: "Power-curve slope", impact_mw: -point.capacity_mw * 0.08, operational_read: "Ramp sensitivity widens uncertainty." },
+    { feature: "Direction", impact_mw: point.capacity_mw * 0.025, operational_read: "Terrain alignment affects capture." },
   ];
+}
 
-  var CLUSTER_MAP_DATA = [
-    { id: "pavagada", name: "Pavagada", x: 180, y: 230, type: "solar", mw: 1580, capacity: 2050, uncertainty: "med" },
-    { id: "koppal", name: "Koppal", x: 220, y: 170, type: "solar", mw: 740, capacity: 950, uncertainty: "low" },
-    { id: "bellary", name: "Bellary", x: 250, y: 210, type: "solar", mw: 520, capacity: 700, uncertainty: "low" },
-    { id: "chitradurga", name: "Chitradurga", x: 195, y: 260, type: "wind", mw: 720, capacity: 1800, uncertainty: "high" },
-    { id: "gadag", name: "Gadag", x: 160, y: 170, type: "wind", mw: 480, capacity: 1200, uncertainty: "high" },
-    { id: "raichur", name: "Raichur", x: 270, y: 270, type: "wind", mw: 310, capacity: 650, uncertainty: "high" },
-    { id: "dharwad", name: "Dharwad", x: 120, y: 130, type: "wind", mw: 350, capacity: 800, uncertainty: "med" },
-    { id: "tumkur", name: "Tumkur", x: 170, y: 280, type: "solar", mw: 420, capacity: 540, uncertainty: "low" },
+function renderScenario() {
+  const payload = state.payload;
+  const assetType = state.aggregate ? state.assetType : payload.asset.asset_type;
+  const assetCapacity = state.aggregate ? payload.total_capacity_mw : payload.asset.capacity_mw;
+  const point = payload.forecast[assetType === "solar" ? 13 : 18];
+  const cloudDelta = Number(els.cloudSlider.value);
+  const windDelta = Number(els.windSlider.value);
+  const ghiDelta = Number(els.ghiSlider.value);
+  const tempDelta = Number(els.tempSlider.value);
+  els.cloudReadout.textContent = `${cloudDelta >= 0 ? "+" : ""}${cloudDelta}%`;
+  els.windReadout.textContent = `${windDelta >= 0 ? "+" : ""}${windDelta.toFixed(1)} m/s`;
+  els.ghiReadout.textContent = `${ghiDelta >= 0 ? "+" : ""}${ghiDelta} W/m2`;
+  els.tempReadout.textContent = `${tempDelta >= 0 ? "+" : ""}${tempDelta} C`;
+  let adjusted = point.prediction_mw;
+  if (assetType === "solar") {
+    adjusted += -cloudDelta * point.prediction_mw * 0.012;
+    adjusted += ghiDelta * assetCapacity * 0.00042;
+    adjusted += -tempDelta * assetCapacity * 0.0018;
+  } else {
+    adjusted += windDelta * Math.max(12, point.prediction_mw * 0.17);
+    adjusted += -tempDelta * assetCapacity * 0.0011;
+  }
+  adjusted = Math.max(0, Math.min(assetCapacity, adjusted));
+  const delta = adjusted - point.prediction_mw;
+  els.scenarioAdjusted.textContent = `${fmt(adjusted, 0)} MW`;
+  els.scenarioDelta.textContent = `${delta >= 0 ? "+" : ""}${fmt(delta, 1)} MW from median at ${hourLabel(point.timestamp)}`;
+}
+
+function renderMap() {
+  const cluster = localCluster("state", state.issueType);
+  const nowRows = cluster.forecast[13];
+  els.mapTotal.textContent = `${fmt(nowRows.prediction_mw, 0)} MW`;
+  const sites = Object.values(ASSETS).map((asset) => {
+    const payload = localForecastAsset(asset.id, state.issueType);
+    const point = payload.forecast[asset.asset_type === "solar" ? 13 : 18];
+    const radius = 9 + (point.prediction_mw / asset.capacity_mw) * 18;
+    return `
+      <line class="map-link" x1="260" y1="190" x2="${asset.x}" y2="${asset.y}"></line>
+      <circle class="site ${asset.asset_type}" cx="${asset.x}" cy="${asset.y}" r="${radius.toFixed(1)}"></circle>
+      <text x="${asset.x + radius + 6}" y="${asset.y + 4}">${asset.district} ${fmt(point.prediction_mw, 0)}</text>
+    `;
+  }).join("");
+  els.regionMap.innerHTML = `
+    <path class="state-shape" d="M206 40 L310 52 L352 118 L338 176 L382 228 L330 318 L228 328 L154 270 L170 198 L126 132 Z"></path>
+    <circle cx="260" cy="190" r="4" fill="var(--ink)"></circle>
+    ${sites}
+  `;
+}
+
+function renderValidation() {
+  const validation = state.validation || localValidation();
+  const model = validation.summary.mean_model_mae_mw;
+  const baseline = validation.summary.mean_persistence_mae_mw;
+  const coverage = validation.summary.mean_90_interval_coverage_pct;
+  els.coverageChip.textContent = `${fmt(coverage, 1)}% coverage`;
+  const max = Math.max(model, baseline) * 1.25;
+  const rows = [
+    ["Model MAE", model, "bar-model"],
+    ["Persistence MAE", baseline, "bar-base"],
   ];
+  const bars = rows.map((row, index) => {
+    const y = 74 + index * 72;
+    const width = (row[1] / max) * 330;
+    return `
+      <text x="26" y="${y + 22}">${row[0]}</text>
+      <rect class="${row[2]}" x="168" y="${y}" width="${width}" height="34" rx="6"></rect>
+      <text x="${180 + width}" y="${y + 22}">${fmt(row[1], 1)} MW</text>
+    `;
+  }).join("");
+  els.validationChart.innerHTML = `
+    <line class="grid" x1="168" y1="42" x2="168" y2="214"></line>
+    <line class="grid" x1="333" y1="42" x2="333" y2="214"></line>
+    <line class="grid" x1="498" y1="42" x2="498" y2="214"></line>
+    ${bars}
+    <text x="26" y="232">Mean improvement vs persistence: ${fmt(validation.summary.mean_improvement_vs_persistence_pct, 1)}%</text>
+  `;
+}
 
-  var charts = {};
-
-  function fmt(n) {
-    return n.toLocaleString("en-IN");
-  }
-
-  function destroyChart(id) {
-    if (charts[id]) {
-      charts[id].destroy();
-      charts[id] = null;
-    }
-  }
-
-  Chart.defaults.color = TEXT_SEC;
-  Chart.defaults.borderColor = "rgba(42,49,72,0.6)";
-  Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif";
-  Chart.defaults.font.size = 11;
-
-  function navClick(targetId) {
-    document.querySelectorAll(".view-section").forEach(function (el) {
-      el.classList.remove("active");
-    });
-    document.getElementById(targetId).classList.add("active");
-
-    document.querySelectorAll(".nav-item").forEach(function (el) {
-      el.classList.remove("active");
-    });
-    document.querySelector('.nav-item[data-target="' + targetId + '"]').classList.add("active");
-
-    var titles = {
-      "dashboard-view": "Plant & Cluster Forecast",
-      "drivers-view": "Drivers & Uncertainty",
-      "baseline-view": "Baseline Comparison",
-      "regional-view": "Regional Aggregation",
-    };
-    document.getElementById("view-title").textContent = titles[targetId] || "";
-
-    if (targetId === "dashboard-view") renderMainChart();
-    if (targetId === "drivers-view") renderDriversScreen();
-    if (targetId === "baseline-view") renderBaselineChart();
-    if (targetId === "regional-view") renderRegionalScreen();
-  }
-
-  document.querySelectorAll(".nav-item").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      navClick(btn.dataset.target);
+function bindEvents() {
+  document.querySelectorAll("[data-asset-type]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("[data-asset-type]").forEach((el) => el.classList.remove("active"));
+      button.classList.add("active");
+      state.assetType = button.dataset.assetType;
+      populateAssetSelect();
+      refreshData();
     });
   });
-
-  function getLocationValue() {
-    return document.getElementById("location-select").value;
-  }
-
-  function getAssetType() {
-    var active = document.querySelector("#asset-toggle .toggle-btn.active");
-    return active ? active.dataset.type : "solar";
-  }
-
-  function updateLocationOptions(type) {
-    var sel = document.getElementById("location-select");
-    sel.innerHTML = "";
-    if (type === "solar") {
-      sel.innerHTML =
-        '<option value="pavagada">Pavagada Solar Park (2,050 MW)</option>' +
-        '<option value="koppal">Koppal Solar Park (950 MW)</option>';
-    } else {
-      sel.innerHTML =
-        '<option value="chitradurga">Chitradurga Wind Cluster (1,800 MW)</option>' +
-        '<option value="gadag">Gadag Wind Cluster (1,200 MW)</option>';
-    }
-  }
-
-  document.querySelectorAll("#asset-toggle .toggle-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      document.querySelectorAll("#asset-toggle .toggle-btn").forEach(function (b) {
-        b.classList.remove("active");
-      });
-      btn.classList.add("active");
-      updateLocationOptions(btn.dataset.type);
-      renderMainChart();
+  els.assetSelect.addEventListener("change", () => {
+    state.assetId = els.assetSelect.value;
+    refreshData();
+  });
+  els.issueType.addEventListener("change", () => {
+    state.issueType = els.issueType.value;
+    refreshData();
+  });
+  els.aggregateToggle.addEventListener("change", () => {
+    state.aggregate = els.aggregateToggle.checked;
+    els.assetSelect.disabled = state.aggregate;
+    refreshData();
+  });
+  [els.cloudSlider, els.windSlider, els.ghiSlider, els.tempSlider].forEach((slider) => {
+    slider.addEventListener("input", renderScenario);
+  });
+  els.resetScenario.addEventListener("click", () => {
+    els.cloudSlider.value = 0;
+    els.windSlider.value = 0;
+    els.ghiSlider.value = 0;
+    els.tempSlider.value = 0;
+    renderScenario();
+  });
+  document.querySelectorAll(".nav-pill").forEach((link) => {
+    link.addEventListener("click", () => {
+      document.querySelectorAll(".nav-pill").forEach((el) => el.classList.remove("active"));
+      link.classList.add("active");
     });
   });
+}
 
-  document.getElementById("location-select").addEventListener("change", renderMainChart);
-  document.getElementById("date-select").addEventListener("change", renderMainChart);
-  document.getElementById("agg-toggle").addEventListener("change", renderMainChart);
+async function boot() {
+  bindEvents();
+  populateAssetSelect();
+  await refreshData();
+}
 
-  function renderMainChart() {
-    destroyChart("mainForecast");
-    var plantId = getLocationValue();
-    var isAgg = document.getElementById("agg-toggle").checked;
-    var canvas = document.getElementById("mainForecastChart");
-    var ctx = canvas.getContext("2d");
-
-    var datasets = [];
-    var mainColor, fillColor;
-
-    if (isAgg) {
-      var solarPlants = ["pavagada", "koppal"];
-      var windPlants = ["chitradurga", "gadag"];
-      var allPlants = solarPlants.concat(windPlants);
-
-      var totalPoint = [];
-      var totalLower = [];
-      var totalUpper = [];
-      var solarPoint = [];
-      var solarLower = [];
-      var solarUpper = [];
-      var windPoint = [];
-      var windLower = [];
-      var windUpper = [];
-
-      for (var h = 0; h < 24; h++) {
-        var st = 0;
-        var sl = 0;
-        var su = 0;
-        var wt = 0;
-        var wl = 0;
-        var wu = 0;
-        solarPlants.forEach(function (pid) {
-          var d = getForecastData(pid);
-          st += d.point[h];
-          sl += d.lower[h];
-          su += d.upper[h];
-        });
-        windPlants.forEach(function (pid) {
-          var d = getForecastData(pid);
-          wt += d.point[h];
-          wl += d.lower[h];
-          wu += d.upper[h];
-        });
-        solarPoint.push(st);
-        solarLower.push(sl);
-        solarUpper.push(su);
-        windPoint.push(wt);
-        windLower.push(wl);
-        windUpper.push(wu);
-        totalPoint.push(st + wt);
-        totalLower.push(sl + wl);
-        totalUpper.push(su + wu);
-      }
-
-      datasets.push({
-        label: "Combined Forecast",
-        data: totalPoint,
-        borderColor: "#f0f2f5",
-        backgroundColor: "rgba(240,242,245,0.08)",
-        borderWidth: 2,
-        pointRadius: 0,
-        tension: 0.3,
-        fill: false,
-      });
-      datasets.push({
-        label: "90% PI (upper)",
-        data: totalUpper,
-        borderColor: "transparent",
-        backgroundColor: "rgba(240,242,245,0.06)",
-        borderWidth: 0,
-        pointRadius: 0,
-        tension: 0.3,
-        fill: "+1",
-      });
-      datasets.push({
-        label: "90% PI (lower)",
-        data: totalLower,
-        borderColor: "transparent",
-        borderWidth: 0,
-        pointRadius: 0,
-        tension: 0.3,
-        fill: false,
-      });
-      datasets.push({
-        label: "Solar",
-        data: solarPoint,
-        borderColor: SOLAR_COLOR,
-        borderWidth: 1.5,
-        pointRadius: 0,
-        tension: 0.3,
-        borderDash: [4, 3],
-        fill: false,
-      });
-      datasets.push({
-        label: "Wind",
-        data: windPoint,
-        borderColor: WIND_COLOR,
-        borderWidth: 1.5,
-        pointRadius: 0,
-        tension: 0.3,
-        borderDash: [4, 3],
-        fill: false,
-      });
-
-      mainColor = "#f0f2f5";
-      fillColor = "rgba(240,242,245,0.06)";
-    } else {
-      var d = getForecastData(plantId);
-      mainColor = d.type === "solar" ? SOLAR_COLOR : WIND_COLOR;
-      fillColor = d.type === "solar" ? SOLAR_FILL : WIND_FILL;
-
-      if (d.type === "solar") {
-        var cs = clearSkyProfile(d.capacity);
-        datasets.push({
-          label: "Clear-Sky Potential",
-          data: cs,
-          borderColor: "rgba(240,242,245,0.15)",
-          borderWidth: 1,
-          pointRadius: 0,
-          tension: 0.3,
-          borderDash: [3, 4],
-          fill: false,
-        });
-      }
-
-      datasets.push({
-        label: "Point Forecast",
-        data: d.point,
-        borderColor: mainColor,
-        borderWidth: 2,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-        tension: 0.3,
-        fill: false,
-      });
-      datasets.push({
-        label: "90% PI (upper)",
-        data: d.upper,
-        borderColor: "transparent",
-        backgroundColor: fillColor,
-        borderWidth: 0,
-        pointRadius: 0,
-        tension: 0.3,
-        fill: "+1",
-      });
-      datasets.push({
-        label: "90% PI (lower)",
-        data: d.lower,
-        borderColor: "rgba(" + (d.type === "solar" ? "212,168,67" : "45,138,126") + ",0.3)",
-        borderWidth: 1,
-        pointRadius: 0,
-        tension: 0.3,
-        borderDash: [2, 3],
-        fill: false,
-      });
-    }
-
-    charts.mainForecast = new Chart(ctx, {
-      type: "line",
-      data: { labels: HOURS, datasets: datasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: "#1e2436",
-            borderColor: "#2a3148",
-            borderWidth: 1,
-            titleFont: { family: "-apple-system, BlinkMacSystemFont, sans-serif" },
-            bodyFont: { family: "SF Mono, Fira Code, monospace", size: 11 },
-            callbacks: {
-              label: function (ctx) {
-                if (ctx.dataset.label.includes("PI (lower)")) return null;
-                if (ctx.dataset.label.includes("PI (upper)")) return null;
-                return ctx.dataset.label + ": " + fmt(ctx.parsed.y) + " MW";
-              },
-              afterBody: function (items) {
-                var idx = items[0].dataIndex;
-                if (isAgg) {
-                  return "PI: [" + fmt(totalLower[idx]) + " - " + fmt(totalUpper[idx]) + "] MW";
-                }
-                var d2 = getForecastData(plantId);
-                return "PI: [" + fmt(d2.lower[idx]) + " - " + fmt(d2.upper[idx]) + "] MW";
-              },
-            },
-          },
-        },
-        scales: {
-          x: {
-            grid: { color: "rgba(42,49,72,0.4)" },
-            ticks: { maxTicksLimit: 12 },
-          },
-          y: {
-            grid: { color: "rgba(42,49,72,0.4)" },
-            ticks: {
-              callback: function (v) {
-                return fmt(v);
-              },
-            },
-            title: { display: true, text: "MW", color: TEXT_SEC },
-          },
-        },
-      },
-    });
-
-    updateKPIs(plantId, isAgg);
-  }
-
-  function updateKPIs(plantId, isAgg) {
-    var d = getForecastData(plantId);
-    if (isAgg) {
-      var solarP = [];
-      var windP = [];
-      for (var h = 0; h < 24; h++) {
-        var sp = 0;
-        var wp = 0;
-        ["pavagada", "koppal"].forEach(function (pid) {
-          sp += getForecastData(pid).point[h];
-        });
-        ["chitradurga", "gadag"].forEach(function (pid) {
-          wp += getForecastData(pid).point[h];
-        });
-        solarP.push(sp);
-        windP.push(wp);
-      }
-      var total = solarP.map(function (v, i) {
-        return v + windP[i];
-      });
-      var energy = total.reduce(function (a, b) {
-        return a + b;
-      }, 0);
-      var peak = Math.max.apply(null, total);
-      var cap = 9690 + 5300;
-      document.getElementById("kpi-energy").textContent = fmt(Math.round(energy)) + " MWh";
-      document.getElementById("kpi-energy-pi").textContent = "PI: [" + fmt(Math.round(energy * 0.88)) + " - " + fmt(Math.round(energy * 1.08)) + "] MWh";
-      document.getElementById("kpi-peak").textContent = fmt(peak) + " MW";
-      document.getElementById("kpi-peak-time").textContent = "at " + HOURS[total.indexOf(peak)] + " IST";
-      document.getElementById("kpi-cf").textContent = ((energy / (cap * 24)) * 100).toFixed(1) + "%";
-      document.getElementById("kpi-cf-note").textContent = "combined capacity " + fmt(cap) + " MW";
-      document.getElementById("kpi-uncertainty").textContent = "MEDIUM";
-      document.getElementById("kpi-uncertainty-note").textContent = "monsoon season active";
-    } else {
-      var energy = d.point.reduce(function (a, b) {
-        return a + b;
-      }, 0);
-      var peak = Math.max.apply(null, d.point);
-      var peakHour = d.point.indexOf(peak);
-      var cf = ((energy / (d.capacity * 24)) * 100).toFixed(1);
-      var avgWidth = 0;
-      for (var h = 0; h < 24; h++) {
-        avgWidth += d.upper[h] - d.lower[h];
-      }
-      avgWidth = avgWidth / 24;
-      var piPct = ((avgWidth / d.capacity) * 100).toFixed(0);
-      var conf = piPct < 15 ? "LOW" : piPct < 25 ? "MEDIUM" : "HIGH";
-
-      document.getElementById("kpi-energy").textContent = fmt(Math.round(energy)) + " MWh";
-      document.getElementById("kpi-energy-pi").textContent = "PI: [" + fmt(Math.round(energy * 0.87)) + " - " + fmt(Math.round(energy * 1.09)) + "] MWh";
-      document.getElementById("kpi-peak").textContent = fmt(peak) + " MW";
-      document.getElementById("kpi-peak-time").textContent = "at " + HOURS[peakHour] + " IST";
-      document.getElementById("kpi-cf").textContent = cf + "%";
-      document.getElementById("kpi-cf-note").textContent = "vs " + (d.type === "solar" ? "20" : "22") + "% annual avg";
-      document.getElementById("kpi-uncertainty").textContent = conf;
-      document.getElementById("kpi-uncertainty-note").textContent = "PI width " + piPct + "% of capacity";
-    }
-  }
-
-  function renderDriversScreen() {
-    var plantId = document.getElementById("driver-plant-select").value;
-    var hour = parseInt(document.getElementById("hour-slider").value);
-    document.getElementById("hour-display").textContent = HOURS[hour] + " IST";
-
-    var conf = getConfidence(plantId, hour);
-    var badge = document.getElementById("confidence-badge");
-    badge.className = "confidence-badge " + conf.toLowerCase();
-    badge.querySelector(".conf-text").textContent = conf + " CONFIDENCE";
-
-    renderSHAPChart(plantId, hour);
-    updateWhatIf(plantId, hour);
-    updateNarrative(plantId, hour);
-  }
-
-  function renderSHAPChart(plantId, hour) {
-    destroyChart("shap");
-    var canvas = document.getElementById("shapChart");
-    var ctx = canvas.getContext("2d");
-    var shap = getShapData(plantId, hour);
-
-    document.getElementById("shap-base").textContent = fmt(shap.base) + " MW";
-    var pred = shap.base + shap.features.reduce(function (a, f) { return a + f.value; }, 0);
-    document.getElementById("shap-pred").textContent = fmt(pred) + " MW";
-
-    var sorted = shap.features.slice().sort(function (a, b) { return Math.abs(b.value) - Math.abs(a.value); });
-
-    var labels = sorted.map(function (f) { return f.name; });
-    var values = sorted.map(function (f) { return f.value; });
-    var colors = sorted.map(function (f) {
-      return f.positive ? "rgba(45,138,126,0.75)" : "rgba(224,96,80,0.75)";
-    });
-    var borderColors = sorted.map(function (f) {
-      return f.positive ? WIND_COLOR : CORAL;
-    });
-
-    charts.shap = new Chart(ctx, {
-      type: "bar",
-      data: {
-        labels: labels,
-        datasets: [
-          {
-            label: "SHAP Value (MW)",
-            data: values,
-            backgroundColor: colors,
-            borderColor: borderColors,
-            borderWidth: 1,
-            borderRadius: 3,
-          },
-        ],
-      },
-      options: {
-        indexAxis: "y",
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: "#1e2436",
-            borderColor: "#2a3148",
-            borderWidth: 1,
-            callbacks: {
-              label: function (ctx) {
-                return (ctx.parsed.x >= 0 ? "+" : "") + fmt(ctx.parsed.x) + " MW";
-              },
-            },
-          },
-        },
-        scales: {
-          x: {
-            grid: { color: "rgba(42,49,72,0.4)" },
-            ticks: { callback: function (v) { return (v >= 0 ? "+" : "") + v; } },
-            title: { display: true, text: "Contribution (MW)", color: TEXT_SEC },
-          },
-          y: {
-            grid: { display: false },
-          },
-        },
-      },
-    });
-  }
-
-  function updateWhatIf(plantId, hour) {
-    var plant = PLANTS[plantId];
-    var shap = getShapData(plantId, hour);
-    var cloudSlider = document.getElementById("cloud-slider");
-    var windSlider = document.getElementById("wind-slider");
-    var ghiSlider = document.getElementById("ghi-slider");
-    var tempSlider = document.getElementById("temp-slider");
-
-    var origCloud = plant.type === "solar" ? plant.cloudOktas : 4;
-    var origWind = plant.type === "wind" ? plant.baseSpeed : 5.2;
-    var origGHI = 850;
-    var origTemp = 34;
-
-    document.getElementById("cloud-val").textContent = cloudSlider.value + " oktas";
-    document.getElementById("wind-val").textContent = parseFloat(windSlider.value).toFixed(1) + " m/s";
-    document.getElementById("ghi-val").textContent = ghiSlider.value + " W/m\u00B2";
-    document.getElementById("temp-val").textContent = tempSlider.value + " \u00B0C";
-
-    var cloudDelta = (parseInt(cloudSlider.value) - origCloud) * (plant.capacity * 0.04);
-    var windDelta = (parseFloat(windSlider.value) - origWind) * (plant.capacity * 0.03);
-    var ghiDelta = (parseInt(ghiSlider.value) - origGHI) * (plant.capacity * 0.0008);
-    var tempDelta = (parseInt(tempSlider.value) - origTemp) * (plant.capacity * -0.002);
-
-    var baseForecast = shap.base + shap.features.reduce(function (a, f) { return a + f.value; }, 0);
-    var adjusted = Math.max(0, Math.min(plant.capacity, Math.round(baseForecast + cloudDelta + windDelta + ghiDelta + tempDelta)));
-
-    document.getElementById("original-forecast").textContent = fmt(Math.round(baseForecast)) + " MW";
-    document.getElementById("adjusted-forecast").textContent = fmt(adjusted) + " MW";
-
-    var delta = adjusted - Math.round(baseForecast);
-    var deltaEl = document.getElementById("forecast-delta");
-    if (delta > 0) {
-      deltaEl.textContent = "+" + fmt(delta) + " MW from baseline";
-      deltaEl.className = "result-delta positive";
-    } else if (delta < 0) {
-      deltaEl.textContent = fmt(delta) + " MW from baseline";
-      deltaEl.className = "result-delta negative";
-    } else {
-      deltaEl.textContent = "No change";
-      deltaEl.className = "result-delta neutral";
-    }
-
-    var piWidth = plant.capacity * 0.09 * (1 + Math.abs(parseInt(cloudSlider.value) - origCloud) * 0.08);
-    document.getElementById("adjusted-pi").textContent = "90% PI: [" + fmt(Math.round(adjusted - piWidth)) + " - " + fmt(Math.round(adjusted + piWidth)) + "] MW";
-  }
-
-  function updateNarrative(plantId, hour) {
-    var plant = PLANTS[plantId];
-    var shap = getShapData(plantId, hour);
-    var pred = shap.base + shap.features.reduce(function (a, f) { return a + f.value; }, 0);
-    var conf = getConfidence(plantId, hour);
-
-    var topFeature = shap.features.reduce(function (a, b) { return Math.abs(b.value) > Math.abs(a.value) ? b : a; });
-    var topDir = topFeature.value > 0 ? "increasing" : "reducing";
-    var typeLabel = plant.type === "solar" ? "Solar" : "Wind";
-    var unitLabel = plant.type === "solar" ? "output" : "generation";
-
-    var text =
-      typeLabel + " " + unitLabel + " at " + plant.name + " is forecast at " + fmt(Math.round(pred)) +
-      " MW at " + HOURS[hour] + " IST. " +
-      topFeature.name + " is the primary driver, " + topDir + " output by " + fmt(Math.abs(Math.round(topFeature.value))) +
-      " MW. Confidence is " + conf + " for this hour. ";
-
-    if (conf === "LOW") {
-      if (plant.type === "solar") {
-        text += "Monsoon-season cloud variability in the afternoon creates wide prediction intervals. Cloud motion vector tracking from INSAT-3D shows rapid advection, contributing to uncertainty in the 14:00-18:00 window.";
-      } else {
-        text += "Wind flow patterns in the " + plant.district + " region show high variability during this period. Western Ghats terrain effects and monsoon flow uncertainty contribute to wide prediction intervals.";
-      }
-    } else if (conf === "MEDIUM") {
-      text += "Prediction interval width is moderate. NWP models agree on general conditions but disagree on timing of weather transitions. Satellite imagery supports the current forecast direction.";
-    } else {
-      text += "Conditions are stable with good model agreement. NWP ensemble spread is narrow and satellite-derived clear-sky index confirms the forecast direction.";
-    }
-
-    document.getElementById("narrative-text").textContent = text;
-  }
-
-  document.getElementById("hour-slider").addEventListener("input", function () {
-    renderDriversScreen();
-  });
-  document.getElementById("driver-plant-select").addEventListener("change", function () {
-    renderDriversScreen();
-  });
-  ["cloud-slider", "wind-slider", "ghi-slider", "temp-slider"].forEach(function (id) {
-    document.getElementById(id).addEventListener("input", function () {
-      var plantId = document.getElementById("driver-plant-select").value;
-      var hour = parseInt(document.getElementById("hour-slider").value);
-      updateWhatIf(plantId, hour);
-    });
-  });
-
-  function renderBaselineChart() {
-    destroyChart("baseline");
-    var canvas = document.getElementById("baselineChart");
-    var ctx = canvas.getContext("2d");
-    var assetId = document.getElementById("baseline-asset-select").value;
-    var d = getForecastData(assetId);
-
-    var persistence = d.point.map(function (v, i) {
-      return Math.max(0, Math.round(v + (Math.sin(i * 1.7) * d.capacity * 0.08) - d.capacity * 0.03));
-    });
-    var climatology = d.point.map(function (v, i) {
-      var base = d.type === "solar" ? d.capacity * 0.22 * Math.max(0, Math.sin(((i - 6) / 12) * Math.PI)) : d.capacity * 0.25;
-      return Math.round(base);
-    });
-    var rawNwp = d.point.map(function (v, i) {
-      return Math.max(0, Math.round(v + (Math.sin(i * 2.3 + 1) * d.capacity * 0.05)));
-    });
-
-    charts.baseline = new Chart(ctx, {
-      type: "line",
-      data: {
-        labels: HOURS,
-        datasets: [
-          {
-            label: "Model Forecast",
-            data: d.point,
-            borderColor: SOLAR_COLOR,
-            borderWidth: 2.5,
-            pointRadius: 0,
-            tension: 0.3,
-            fill: false,
-          },
-          {
-            label: "Raw NWP",
-            data: rawNwp,
-            borderColor: WIND_COLOR,
-            borderWidth: 1.5,
-            pointRadius: 0,
-            tension: 0.3,
-            borderDash: [5, 3],
-            fill: false,
-          },
-          {
-            label: "Persistence",
-            data: persistence,
-            borderColor: MUTED,
-            borderWidth: 1.5,
-            pointRadius: 0,
-            tension: 0.3,
-            borderDash: [3, 3],
-            fill: false,
-          },
-          {
-            label: "Climatology",
-            data: climatology,
-            borderColor: DARK_MUTED,
-            borderWidth: 1.5,
-            pointRadius: 0,
-            tension: 0.3,
-            borderDash: [8, 4],
-            fill: false,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: "#1e2436",
-            borderColor: "#2a3148",
-            borderWidth: 1,
-            bodyFont: { family: "SF Mono, Fira Code, monospace", size: 11 },
-            callbacks: {
-              label: function (ctx) {
-                return ctx.dataset.label + ": " + fmt(ctx.parsed.y) + " MW";
-              },
-            },
-          },
-        },
-        scales: {
-          x: {
-            grid: { color: "rgba(42,49,72,0.4)" },
-            ticks: { maxTicksLimit: 12 },
-          },
-          y: {
-            grid: { color: "rgba(42,49,72,0.4)" },
-            ticks: { callback: function (v) { return fmt(v); } },
-            title: { display: true, text: "MW", color: TEXT_SEC },
-          },
-        },
-      },
-    });
-  }
-
-  document.getElementById("baseline-asset-select").addEventListener("change", renderBaselineChart);
-
-  document.querySelectorAll("#baseline-toggle .toggle-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      btn.classList.toggle("active");
-      if (charts.baseline) {
-        var idx = Array.from(btn.parentNode.children).indexOf(btn);
-        charts.baseline.data.datasets[idx].hidden = !btn.classList.contains("active");
-        charts.baseline.update();
-      }
-    });
-  });
-
-  function renderRegionalScreen() {
-    renderKarnatakaMap();
-    renderWatchlist();
-    renderRevisionLog();
-  }
-
-  function renderKarnatakaMap() {
-    var container = document.getElementById("karnataka-map");
-    var type = "solar";
-    var activeBtn = document.querySelector("#regional-type-toggle .toggle-btn.active");
-    if (activeBtn) type = activeBtn.dataset.rtype;
-
-    var width = 400;
-    var height = 380;
-
-    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
-    svg.setAttribute("width", "100%");
-    svg.setAttribute("height", "100%");
-    svg.style.overflow = "visible";
-
-    var karnatakaPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    karnatakaPath.setAttribute("d", "M80,60 L120,40 L180,35 L240,38 L290,50 L330,70 L350,100 L360,140 L355,180 L340,220 L320,260 L290,290 L260,310 L220,325 L180,330 L140,320 L110,300 L85,270 L70,230 L60,190 L55,150 L60,110 Z");
-    karnatakaPath.setAttribute("fill", "rgba(42,49,72,0.4)");
-    karnatakaPath.setAttribute("stroke", "#3a4560");
-    karnatakaPath.setAttribute("stroke-width", "1.5");
-    svg.appendChild(karnatakaPath);
-
-    var label = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    label.setAttribute("x", "200");
-    label.setAttribute("y", "55");
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("fill", "#4a5568");
-    label.setAttribute("font-size", "11");
-    label.setAttribute("font-family", "-apple-system, sans-serif");
-    label.setAttribute("font-weight", "600");
-    label.textContent = "KARNATAKA";
-    svg.appendChild(label);
-
-    CLUSTER_MAP_DATA.forEach(function (c) {
-      if (type === "solar" && c.type !== "solar") return;
-      if (type === "wind" && c.type !== "wind") return;
-
-      var cf = c.mw / c.capacity;
-      var r = 8 + cf * 14;
-      var color = c.type === "solar" ? SOLAR_COLOR : WIND_COLOR;
-      if (c.uncertainty === "high") color = CORAL;
-
-      var g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-
-      var pulseCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      pulseCircle.setAttribute("cx", c.x);
-      pulseCircle.setAttribute("cy", c.y);
-      pulseCircle.setAttribute("r", r + 4);
-      pulseCircle.setAttribute("fill", "none");
-      pulseCircle.setAttribute("stroke", color);
-      pulseCircle.setAttribute("stroke-width", "1");
-      pulseCircle.setAttribute("opacity", "0.3");
-      if (c.uncertainty === "high") {
-        pulseCircle.setAttribute("stroke-dasharray", "3,2");
-      }
-      g.appendChild(pulseCircle);
-
-      var circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      circle.setAttribute("cx", c.x);
-      circle.setAttribute("cy", c.y);
-      circle.setAttribute("r", r);
-      circle.setAttribute("fill", color);
-      circle.setAttribute("opacity", "0.7");
-      circle.setAttribute("class", "cluster-dot");
-      g.appendChild(circle);
-
-      var nameEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      nameEl.setAttribute("x", c.x);
-      nameEl.setAttribute("y", c.y + r + 14);
-      nameEl.setAttribute("text-anchor", "middle");
-      nameEl.setAttribute("class", "cluster-label");
-      nameEl.textContent = c.name;
-      g.appendChild(nameEl);
-
-      var valEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      valEl.setAttribute("x", c.x);
-      valEl.setAttribute("y", c.y + r + 24);
-      valEl.setAttribute("text-anchor", "middle");
-      valEl.setAttribute("class", "cluster-value");
-      valEl.textContent = fmt(c.mw) + " MW";
-      g.appendChild(valEl);
-
-      svg.appendChild(g);
-    });
-
-    container.innerHTML = "";
-    container.appendChild(svg);
-  }
-
-  function renderWatchlist() {
-    var tbody = document.getElementById("watchlist-body");
-    tbody.innerHTML = "";
-    WATCHLIST_DATA.forEach(function (w) {
-      var piWidth = w.piWidth;
-      var tr = document.createElement("tr");
-      var uncClass = piWidth >= 25 ? "high-unc" : "";
-      tr.innerHTML =
-        "<td>" + w.name + "</td>" +
-        '<td><span class="tag ' + w.type + '">' + w.type + "</span></td>" +
-        "<td>" + fmt(w.forecast) + "</td>" +
-        "<td>[" + fmt(w.piLow) + " - " + fmt(w.piHigh) + "]</td>" +
-        '<td class="' + (piWidth >= 25 ? "coral-text" : "") + '">' + piWidth + "%</td>" +
-        "<td>" + w.driver + "</td>";
-      tbody.appendChild(tr);
-    });
-  }
-
-  function renderRevisionLog() {
-    var tbody = document.getElementById("revision-log-body");
-    tbody.innerHTML = "";
-    REVISION_LOG.forEach(function (r) {
-      var tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + r.time + "</td><td>" + r.source + "</td><td>" + r.change + "</td>";
-      tbody.appendChild(tr);
-    });
-  }
-
-  document.querySelectorAll("#regional-type-toggle .toggle-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      document.querySelectorAll("#regional-type-toggle .toggle-btn").forEach(function (b) {
-        b.classList.remove("active");
-      });
-      btn.classList.add("active");
-      renderKarnatakaMap();
-    });
-  });
-
-  renderMainChart();
-})();
+boot();
