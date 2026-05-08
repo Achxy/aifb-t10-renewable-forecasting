@@ -1,0 +1,24 @@
+{
+  "name": "gridcast-video",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render GridCastDemo out/gridcast-demo.mp4",
+    "render:preview": "remotion render GridCastDemo out/gridcast-demo-preview.mp4 --scale=0.5"
+  },
+  "dependencies": {
+    "@nivo/bar": "^0.88.0",
+    "@nivo/core": "^0.88.0",
+    "@nivo/line": "^0.88.0",
+    "@remotion/cli": "^4.0.289",
+    "@remotion/google-fonts": "^4.0.289",
+    "framer-motion": "^11.18.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.289"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "typescript": "^5.6.3"
+  }
+}

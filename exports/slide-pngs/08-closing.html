@@ -1,0 +1,86 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #171a14; background: #faf9f6; width: 1920px; height: 1080px; overflow: hidden; display: flex; flex-direction: column; padding: 80px 120px; }
+body.dark { background: linear-gradient(135deg, #2a2018, #171a14); color: #faf9f6; }
+
+.eyebrow { font-size: 22px; font-weight: 700; color: #c4742b; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 16px; }
+body.dark .eyebrow { color: #c4742b; }
+
+h1 { font-size: 60px; font-weight: 800; line-height: 1.06; color: #171a14; margin-bottom: 20px; max-width: 1300px; }
+body.dark h1 { color: #faf9f6; }
+
+.subtitle { font-size: 28px; line-height: 1.5; color: #5c6057; max-width: 1200px; }
+body.dark .subtitle { color: rgba(250,249,246,0.55); }
+
+.rule { width: 100%; height: 2px; background: #c4742b; opacity: 0.4; margin: 24px 0 28px; }
+
+.cards { display: flex; gap: 24px; flex: 1; }
+.card { flex: 1; background: #fff; border: 2px solid #e6e3db; border-radius: 12px; padding: 28px 32px; display: flex; flex-direction: column; gap: 8px; }
+.card-num { font-size: 44px; font-weight: 800; color: #c4742b; line-height: 1; }
+.card-title { font-size: 28px; font-weight: 700; color: #171a14; }
+.card-body { font-size: 22px; line-height: 1.5; color: #5c6057; }
+
+.stats { display: flex; gap: 32px; justify-content: center; margin-top: 32px; }
+.stat { background: #f7ede2; border: 2px solid #c4742b; border-radius: 12px; padding: 24px 48px; text-align: center; min-width: 220px; }
+.stat-value { font-size: 52px; font-weight: 800; color: #c4742b; display: block; line-height: 1.1; }
+.stat-label { font-size: 20px; color: #8c5219; display: block; margin-top: 6px; }
+body.dark .stat { background: rgba(255,255,255,0.06); border-color: rgba(196,116,43,0.35); }
+body.dark .stat-label { color: rgba(250,249,246,0.45); }
+
+.feature-row { display: flex; gap: 24px; margin-top: 16px; }
+.feature-block { flex: 1; background: #fff; border: 2px solid #e6e3db; border-radius: 12px; padding: 28px 32px; }
+.feature-title { font-size: 22px; font-weight: 700; color: #c4742b; margin-bottom: 8px; }
+.feature-desc { font-size: 28px; font-weight: 700; color: #171a14; }
+
+.pipeline { display: flex; gap: 0; margin-top: 20px; }
+.pipe-step { flex: 1; border-top: 4px solid #c4742b; padding: 20px 16px 0; }
+.pipe-num { font-size: 18px; font-weight: 800; color: #c4742b; }
+.pipe-title { font-size: 26px; font-weight: 700; color: #171a14; margin: 6px 0; }
+.pipe-desc { font-size: 19px; line-height: 1.4; color: #5c6057; }
+
+.callout { background: #f7ede2; border-left: 6px solid #c4742b; padding: 18px 24px; font-size: 22px; line-height: 1.5; color: #5c6057; margin-top: 16px; }
+
+.footer { position: absolute; bottom: 32px; left: 120px; right: 120px; font-size: 16px; color: #b0b5aa; border-top: 1px solid #e6e3db; padding-top: 12px; }
+body.dark .footer { border-top-color: rgba(250,249,246,0.08); color: rgba(250,249,246,0.25); }
+
+.console-box { background: #f7f7f5; border: 2px solid #e6e3db; border-radius: 12px; padding: 48px; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; margin-top: 16px; }
+.console-title { font-size: 30px; font-weight: 700; color: #5c6057; margin-bottom: 16px; }
+.console-meta { font-size: 20px; color: #9aa394; }
+.console-data { font-size: 24px; color: #5c6057; margin-top: 14px; }
+
+.two-col { display: flex; gap: 32px; flex: 1; margin-top: 12px; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+.col-box { background: #fff; border: 2px solid #e6e3db; border-radius: 12px; padding: 28px; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.col-box-title { font-size: 24px; font-weight: 700; color: #c4742b; margin-bottom: 20px; }
+
+.driver-table { width: 100%; border-collapse: collapse; }
+.driver-table td { padding: 10px 0; font-size: 22px; border-bottom: 1px solid #eee; }
+.driver-table td:first-child { color: #171a14; font-weight: 600; }
+.driver-table td:last-child { text-align: right; font-weight: 700; color: #c4742b; }
+
+.eval-table { width: 80%; margin: 16px auto; border-collapse: collapse; }
+.eval-table td { padding: 14px 20px; font-size: 24px; border-bottom: 1px solid #e6e3db; }
+.eval-table td:first-child { color: #171a14; font-weight: 600; }
+.eval-table td:last-child { text-align: right; font-weight: 700; color: #c4742b; font-family: 'Courier New', monospace; }
+.eval-table tr:first-child td:last-child { font-size: 28px; }
+
+.risk-box { background: #fff3e6; border: 2px solid #c4742b; border-radius: 12px; padding: 24px 32px; margin-top: 16px; }
+.risk-title { font-size: 24px; font-weight: 700; color: #c4742b; margin-bottom: 12px; }
+.risk-body { font-size: 20px; line-height: 1.5; color: #5c6057; }
+
+.closing { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 32px; }
+.closing-title { font-size: 80px; font-weight: 800; color: #faf9f6; }
+.closing-sub { font-size: 36px; color: rgba(250,249,246,0.5); }
+.checkmarks { display: flex; gap: 32px; font-size: 22px; color: rgba(250,249,246,0.42); }
+</style></head><body class="dark"><div class="closing">
+<div class="closing-title">GridCast Karnataka</div>
+<div class="closing-sub">Probabilistic Solar and Wind Forecasting Layer</div>
+<div class="rule" style="width:320px;margin:0 auto"></div>
+<div class="stats">
+<div class="stat"><span class="stat-value">93.1%</span><span class="stat-label">Coverage</span></div>
+<div class="stat"><span class="stat-value">76.4%</span><span class="stat-label">vs persistence</span></div>
+<div class="stat"><span class="stat-value">4</span><span class="stat-label">Assets</span></div>
+</div>
+<div class="checkmarks">✓ Works with masked or synthetic data &nbsp;&nbsp; ✓ No hosted LLM calls &nbsp;&nbsp; ✓ Sidecar to existing SCADA and EMS</div>
+</div>
+<div class="footer">GridCast Karnataka &nbsp;|&nbsp; Theme 10 — KREDL / KSPDCL &nbsp;|&nbsp; t10.theprism.fyi</div></body></html>
