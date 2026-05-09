@@ -557,6 +557,16 @@ a:focus-visible {
   background: rgba(47, 125, 104, 0.13);
 }
 
+.legend-fill.narrow {
+  height: 7px;
+  background: rgba(47, 125, 104, 0.24);
+}
+
+.legend-line.peak {
+  background: linear-gradient(90deg, var(--solar), var(--accent));
+  border-radius: 999px;
+}
+
 .chart-frame {
   position: relative;
   min-height: 390px;
@@ -592,10 +602,24 @@ a:focus-visible {
   fill: rgba(47, 125, 104, 0.16);
 }
 
+.chart-frame .band.band-90 {
+  fill: rgba(47, 125, 104, 0.12);
+}
+
+.chart-frame .band.band-50 {
+  fill: rgba(47, 125, 104, 0.24);
+}
+
 .chart-frame .median {
   fill: none;
   stroke: var(--accent);
   stroke-width: 3.2;
+}
+
+.chart-frame .focus-line {
+  stroke: rgba(105, 114, 102, 0.22);
+  stroke-dasharray: 4 5;
+  stroke-width: 1.1;
 }
 
 .chart-frame .capacity-line {
@@ -609,6 +633,25 @@ a:focus-visible {
   fill: var(--panel);
   stroke: var(--accent);
   stroke-width: 2;
+}
+
+.chart-frame .peak-marker {
+  fill: var(--solar);
+  stroke: var(--panel);
+  stroke-width: 3;
+}
+
+.chart-frame .focus-marker {
+  fill: var(--panel);
+  stroke: var(--accent-ink);
+  stroke-width: 2.2;
+}
+
+.chart-frame .peak-label,
+.chart-frame .focus-label {
+  fill: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .skeleton-grid {
@@ -862,35 +905,27 @@ input[type="range"] {
   display: block;
 }
 
-#region-map .state-shape {
-  fill: #eef2ed;
-  stroke: var(--line-strong);
-  stroke-width: 2;
+#region-map {
+  height: 360px;
+  border-radius: 8px;
+  background: #f4f6f3;
+  overflow: hidden;
 }
 
-#region-map .map-link {
-  stroke: rgba(105, 114, 102, 0.30);
-  stroke-width: 1;
+#region-map .leaflet-tile-pane {
+  filter: grayscale(100%) opacity(0.55);
 }
 
-#region-map .site {
-  stroke: var(--panel);
-  stroke-width: 3;
+#region-map.leaflet-container {
+  width: 100%;
+  height: 100%;
 }
 
-#region-map .site.solar {
-  fill: var(--solar);
-}
-
-#region-map .site.wind {
-  fill: var(--wind);
-}
-
-#region-map text,
-#validation-chart text {
-  font-family: var(--mono);
-  fill: var(--muted);
-  font-size: 12px;
+#region-map .leaflet-control-zoom a {
+  border-radius: 6px;
+  border-color: var(--line);
+  color: var(--ink);
+  font-family: var(--sans);
 }
 
 #validation-chart .bar-model {
@@ -903,6 +938,28 @@ input[type="range"] {
 
 #validation-chart .grid {
   stroke: rgba(105, 114, 102, 0.16);
+}
+
+#validation-chart .bar-rail {
+  fill: rgba(105, 114, 102, 0.12);
+}
+
+#validation-chart .bar-model {
+  fill: var(--accent);
+}
+
+#validation-chart .bar-base {
+  fill: var(--line-strong);
+}
+
+#validation-chart .bar-coverage {
+  fill: rgba(47, 125, 104, 0.20);
+}
+
+#validation-chart .target-line {
+  stroke: rgba(182, 95, 82, 0.70);
+  stroke-dasharray: 4 5;
+  stroke-width: 1.4;
 }
 
 .pipeline {

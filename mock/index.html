@@ -8,6 +8,7 @@
   <meta property="og:description" content="Plant and cluster renewable forecasts with uncertainty, explanations, and baseline validation.">
   <title>GridCast Karnataka | Renewable Forecasting Layer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23f4f6f3'/%3E%3Cpath d='M8 28C13 17 19 12 29 9M9 31C18 30 26 25 34 16' stroke='%232f7d68' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -34,7 +35,6 @@
     <nav class="top-nav" aria-label="Primary">
       <a href="#operations" class="nav-pill active">Operations</a>
       <a href="#model" class="nav-pill">Model</a>
-      <a href="#submission" class="nav-pill">Submission</a>
     </nav>
 
     <div class="run-state">
@@ -110,8 +110,10 @@
           </div>
           <div class="legend-row" aria-label="Chart legend">
             <span><i class="legend-line point"></i>Median</span>
+            <span><i class="legend-fill narrow"></i>50% interval</span>
             <span><i class="legend-fill"></i>90% interval</span>
             <span><i class="legend-line capacity"></i>Capacity</span>
+            <span><i class="legend-line peak"></i>Peak</span>
           </div>
         </div>
         <div class="chart-frame loading" id="chart-frame">
@@ -204,7 +206,7 @@
           </div>
           <span class="time-chip" id="map-total">0 MW</span>
         </div>
-        <svg id="region-map" viewBox="0 0 520 360" role="img" aria-label="Karnataka renewable cluster map"></svg>
+        <div id="region-map" aria-label="Karnataka renewable cluster map" style="height:360px"></div>
       </article>
 
       <article class="panel validation-panel">
@@ -219,54 +221,12 @@
         <p class="narrative">The sandbox replay adds deterministic forecast-issue perturbations so repeated synthetic data cannot make persistence artificially perfect. Replace the replay target with real SCADA to score production accuracy.</p>
       </article>
 
-      <article class="panel architecture-panel">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">Architecture</p>
-            <h2>Layer beside existing systems</h2>
-          </div>
-        </div>
-        <div class="pipeline" aria-label="Forecasting architecture">
-          <div><span>1</span><strong>Weather + masked SCADA</strong><small>NWP, satellite, plant meter history</small></div>
-          <div><span>2</span><strong>Global learner</strong><small>Asset, geography, season and physics features</small></div>
-          <div><span>3</span><strong>Quantile calibration</strong><small>50% and 90% intervals by horizon</small></div>
-          <div><span>4</span><strong>Operator outputs</strong><small>Forecast, drivers, reserve-aware ranges</small></div>
-        </div>
-      </article>
     </section>
 
-    <section id="submission" class="submission-panel panel" aria-labelledby="submission-title">
-      <div class="submission-copy">
-        <p class="eyebrow">Hackathon package</p>
-        <h2 id="submission-title">Paste-ready submission fields</h2>
-        <p class="narrative">All generated files live in this repository so the final upload can be assembled without changing the solution.</p>
-      </div>
-      <dl class="submission-list">
-        <div>
-          <dt>Title</dt>
-          <dd>GridCast Karnataka: Probabilistic Solar and Wind Forecasting Layer</dd>
-        </div>
-        <div>
-          <dt>Theme</dt>
-          <dd>Theme 10 - AI for Renewable Generation Forecasting by KREDL / KSPDCL</dd>
-        </div>
-        <div>
-          <dt>Presentation</dt>
-          <dd>exports/gridcast-karnataka-pitch.pptx</dd>
-        </div>
-        <div>
-          <dt>Snapshots</dt>
-          <dd>assets/screenshots/gridcast-dashboard.png and assets/screenshots/gridcast-model.png</dd>
-        </div>
-        <div>
-          <dt>Source code</dt>
-          <dd>exports/gridcast-karnataka-source.zip</dd>
-        </div>
-      </dl>
-    </section>
   </main>
 
   <div class="toast" id="error-toast" role="status" aria-live="polite"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
 </body>
 </html>

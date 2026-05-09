@@ -47,10 +47,8 @@ const state = {
   apiOnline: false,
 };
 
-let forecastChart = null;
 let leafletMap = null;
 let leafletMarkers = [];
-let validationChart = null;
 let scenarioRaf = null;
 let mapDataCache = null;
 
@@ -483,51 +481,66 @@ function renderAll() {
 function drawForecastChart(forecast) {
   if (!forecast || !forecast.length) {
     document.getElementById("empty-state").style.display = "grid";
-    if (forecastChart) { forecastChart.destroy(); forecastChart = null; }
     return;
   }
   document.getElementById("empty-state").style.display = "none";
-
-  const labels = forecast.map((row) => hourLabel(row.timestamp));
-  const median = forecast.map((row) => row.prediction_mw);
-  const upper = forecast.map((row) => row.upper_90);
-  const lower = forecast.map((row) => row.lower_90);
-  const capacity = forecast[0].capacity_mw || 2050;
-  const style = getComputedStyle(document.documentElement);
-
-  if (forecastChart) {
-    forecastChart.data.labels = labels;
-    forecastChart.data.datasets[0].data = upper;
-    forecastChart.data.datasets[1].data = lower;
-    forecastChart.data.datasets[2].data = median;
-    forecastChart.data.datasets[3].data = forecast.map(() => capacity);
-    forecastChart.options.scales.y.max = capacity * 1.08;
-    forecastChart.options.scales.x.ticks.callback = (_, i) => (i % 3 === 0 ? labels[i] : "");
-    forecastChart.update("none");
-    return;
-  }
-
-  forecastChart = new Chart(els.forecastChart, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        { label: "Upper 90%", data: upper, borderColor: "transparent", backgroundColor: "transparent", pointRadius: 0, fill: "+1" },
-        { label: "Lower 90%", data: lower, borderColor: "transparent", backgroundColor: style.getPropertyValue("--accent").trim() + "26", pointRadius: 0, fill: false },
-        { label: "Median", data: median, borderColor: style.getPropertyValue("--accent").trim(), backgroundColor: "transparent", borderWidth: 3, pointRadius: (ctx) => (ctx.dataIndex % 4 === 0 || ctx.dataIndex === median.length - 1 ? 5 : 0), pointBackgroundColor: "#fff", pointBorderColor: style.getPropertyValue("--accent").trim(), pointBorderWidth: 2, tension: 0.25 },
-        { label: "Capacity", data: forecast.map(() => capacity), borderColor: style.getPropertyValue("--faint").trim(), borderWidth: 1.5, borderDash: [8, 6], pointRadius: 0, fill: false },
-      ],
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: { mode: "index", intersect: false },
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { callback: (_, i) => (i % 3 === 0 ? labels[i] : ""), color: style.getPropertyValue("--muted").trim(), font: { family: style.getPropertyValue("--mono").trim(), size: 11 } }, grid: { display: false } },
-        y: { min: 0, max: capacity * 1.08, ticks: { callback: (v) => fmt(v) + " MW", color: style.getPropertyValue("--muted").trim(), font: { family: style.getPropertyValue("--mono").trim(), size: 11 } }, grid: { color: style.getPropertyValue("--line").trim() + "55" } },
-      },
-    },
-  });
+  els.chartFrame.classList.remove("loading");
+  const svg = els.forecastChart;
+  const width = 960;
+  const height = 390;
+  const margin = { left: 72, right: 30, top: 28, bottom: 52 };
+  const innerW = width - margin.left - margin.right;
+  const innerH = height - margin.top - margin.bottom;
+  const capacity = forecast[0].capacity_mw || forecast.reduce((max, row) => Math.max(max, row.capacity_mw || 0), 0);
+  const maxY = Math.max(capacity, ...forecast.map((row) => row.upper_90)) * 1.08;
+  const x = (index) => margin.left + (index / (forecast.length - 1)) * innerW;
+  const y = (value) => margin.top + innerH - (value / maxY) * innerH;
+  const line = (rows, key) => rows.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row[key]).toFixed(1)}`).join(" ");
+  const band = (upperKey, lowerKey) => {
+    const top = forecast.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row[upperKey]).toFixed(1)}`).join(" ");
+    const base = forecast.slice().reverse().map((row, reverseIndex) => {
+      const index = forecast.length - 1 - reverseIndex;
+      return `L ${x(index).toFixed(1)} ${y(row[lowerKey]).toFixed(1)}`;
+    }).join(" ");
+    return `${top} ${base} Z`;
+  };
+  const peakIndex = forecast.reduce((best, row, index, rows) => (row.prediction_mw > rows[best].prediction_mw ? index : best), 0);
+  const focusIndex = Math.min(13, forecast.length - 1);
+  const peakPoint = forecast[peakIndex];
+  const focusPoint = forecast[focusIndex];
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((tick) => {
+    const yy = margin.top + innerH * tick;
+    const value = maxY * (1 - tick);
+    return `<line class="grid" x1="${margin.left}" x2="${width - margin.right}" y1="${yy}" y2="${yy}"></line><text x="18" y="${yy + 4}">${fmt(value)}</text>`;
+  }).join("");
+  const labels = forecast.map((row, index) => {
+    if (index % 3 !== 0 && index !== forecast.length - 1) return "";
+    return `<text x="${x(index) - 18}" y="${height - 17}">${hourLabel(row.timestamp)}</text>`;
+  }).join("");
+  const dots = forecast.map((row, index) => {
+    if (index % 4 !== 0 && index !== forecast.length - 1) return "";
+    return `<circle class="point-dot" cx="${x(index).toFixed(1)}" cy="${y(row.prediction_mw).toFixed(1)}" r="4"></circle>`;
+  }).join("");
+  const peakLabelX = peakIndex < forecast.length / 2 ? x(peakIndex) + 14 : x(peakIndex) - 14;
+  const focusLabelX = focusIndex < forecast.length / 2 ? x(focusIndex) + 14 : x(focusIndex) - 14;
+  const focusAnchor = focusIndex < forecast.length / 2 ? "start" : "end";
+  svg.innerHTML = `
+    <rect x="0" y="0" width="${width}" height="${height}" fill="transparent"></rect>
+    ${grid}
+    <line class="axis" x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${height - margin.bottom}"></line>
+    <line class="axis" x1="${margin.left}" x2="${width - margin.right}" y1="${height - margin.bottom}" y2="${height - margin.bottom}"></line>
+    <line class="focus-line" x1="${x(focusIndex).toFixed(1)}" x2="${x(focusIndex).toFixed(1)}" y1="${margin.top}" y2="${height - margin.bottom}"></line>
+    <path class="band band-90" d="${band("upper_90", "lower_90")}"></path>
+    <path class="band band-50" d="${band("upper_50", "lower_50")}"></path>
+    <path class="capacity-line" d="M ${margin.left} ${y(capacity).toFixed(1)} L ${width - margin.right} ${y(capacity).toFixed(1)}"></path>
+    <path class="median" d="${line(forecast, "prediction_mw")}"></path>
+    <circle class="peak-marker" cx="${x(peakIndex).toFixed(1)}" cy="${y(peakPoint.prediction_mw).toFixed(1)}" r="5.5"></circle>
+    <text class="peak-label" x="${peakLabelX.toFixed(1)}" y="${y(peakPoint.prediction_mw) - 12}">Peak ${fmt(peakPoint.prediction_mw, 0)} MW</text>
+    <circle class="focus-marker" cx="${x(focusIndex).toFixed(1)}" cy="${y(focusPoint.prediction_mw).toFixed(1)}" r="4.5"></circle>
+    <text class="focus-label" x="${focusLabelX.toFixed(1)}" y="${y(focusPoint.prediction_mw) + 18}" text-anchor="${focusAnchor}">Reference ${hourLabel(focusPoint.timestamp)}</text>
+    ${dots}
+    ${labels}
+  `;
 }
 
 function renderKpis(payload) {
@@ -716,49 +729,94 @@ function updateMapMarkers() {
   });
 }
 
+function renderMapFallbackSvg() {
+  const root = els.regionMap;
+  if (!root) return;
+
+  const style = getComputedStyle(document.documentElement);
+  const solarColor = style.getPropertyValue("--solar").trim();
+  const windColor = style.getPropertyValue("--wind").trim();
+
+  const project = (asset) => {
+    const lngMin = 75.4;
+    const lngMax = 77.7;
+    const latMin = 13.8;
+    const latMax = 15.8;
+    const x = 120 + ((asset.lng - lngMin) / (lngMax - lngMin)) * 280;
+    const y = 300 - ((asset.lat - latMin) / (latMax - latMin)) * 210;
+    return { x, y };
+  };
+
+  const cluster = localCluster("state", state.issueType);
+  const nowRows = cluster.forecast[13];
+  if (nowRows) {
+    els.mapTotal.textContent = `${fmt(nowRows.prediction_mw, 0)} MW`;
+  }
+
+  const sites = Object.values(ASSETS).map((asset) => {
+    const payload = localForecastAsset(asset.id, state.issueType);
+    const point = payload.forecast[asset.asset_type === "solar" ? 13 : 18];
+    const radius = 9 + (point.prediction_mw / asset.capacity_mw) * 18;
+    const { x, y } = project(asset);
+    const fill = asset.asset_type === "solar" ? solarColor : windColor;
+    return `
+      <line class="map-link" x1="260" y1="190" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(105, 114, 102, 0.30)" stroke-width="1"></line>
+      <circle class="site" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${radius.toFixed(1)}" fill="${fill}" stroke="#ffffff" stroke-width="3"></circle>
+      <text x="${(x + radius + 6).toFixed(1)}" y="${(y + 4).toFixed(1)}">${asset.district} ${fmt(point.prediction_mw, 0)}</text>
+    `;
+  }).join("");
+
+  root.innerHTML = `
+    <path class="state-shape" d="M206 40 L310 52 L352 118 L338 176 L382 228 L330 318 L228 328 L154 270 L170 198 L126 132 Z" fill="#eef2ed" stroke="${style.getPropertyValue("--line-strong").trim()}" stroke-width="2"></path>
+    <text x="260" y="192" text-anchor="middle" style="font-size:18px; fill: rgba(23,26,20,0.34); font-weight:700; letter-spacing:0.08em;">KARNATAKA</text>
+    <circle cx="260" cy="190" r="4" fill="${style.getPropertyValue("--ink").trim()}"></circle>
+    ${sites}
+  `;
+}
+
 function renderMap() {
-  initMap();
-  updateMapMarkers();
+  renderMapFallbackSvg();
 }
 
 function renderValidation() {
   const validation = state.validation || localValidation();
+  const model = validation.summary.mean_model_mae_mw;
+  const baseline = validation.summary.mean_persistence_mae_mw;
   const coverage = validation.summary.mean_90_interval_coverage_pct;
   els.coverageChip.textContent = `${fmt(coverage, 1)}% coverage`;
-  const style = getComputedStyle(document.documentElement);
-
-  if (validationChart) {
-    validationChart.data.datasets[0].data = [validation.summary.mean_model_mae_mw, validation.summary.mean_persistence_mae_mw];
-    validationChart.update("none");
-    return;
-  }
-
-  validationChart = new Chart(els.validationChart, {
-    type: "bar",
-    data: {
-      labels: ["Model MAE", "Persistence MAE"],
-      datasets: [{ data: [validation.summary.mean_model_mae_mw, validation.summary.mean_persistence_mae_mw], backgroundColor: [style.getPropertyValue("--accent").trim(), style.getPropertyValue("--line-strong").trim()], borderRadius: 6, borderSkipped: false }],
-    },
-    options: {
-      indexAxis: "y", responsive: true, maintainAspectRatio: false, animation: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { callback: (v) => fmt(v, 0) + " MW", color: style.getPropertyValue("--muted").trim(), font: { family: style.getPropertyValue("--mono").trim(), size: 11 } }, grid: { color: style.getPropertyValue("--line").trim() + "55" } },
-        y: { ticks: { color: style.getPropertyValue("--ink").trim(), font: { family: style.getPropertyValue("--sans").trim(), size: 12, weight: "600" } }, grid: { display: false } },
-      },
-    },
-    plugins: [{
-      id: "improvementLabel",
-      afterDraw: (chart) => {
-        const ctx = chart.ctx;
-        ctx.save();
-        ctx.font = `600 13px ${style.getPropertyValue("--sans").trim()}`;
-        ctx.fillStyle = style.getPropertyValue("--accent").trim();
-        ctx.fillText(`${fmt(validation.summary.mean_improvement_vs_persistence_pct, 1)}% improvement over persistence`, 12, chart.chartArea.bottom + 18);
-        ctx.restore();
-      },
-    }],
-  });
+  const improvement = validation.summary.mean_improvement_vs_persistence_pct;
+  const width = 520;
+  const height = 260;
+  const railX = 166;
+  const railW = 310;
+  const railY1 = 58;
+  const railY2 = 126;
+  const railY3 = 194;
+  const barH = 22;
+  const max = Math.max(model, baseline) * 1.18;
+  const valueX = (value) => railX + Math.min(railW, (value / max) * railW);
+  const coverageW = (Math.max(0, Math.min(100, coverage)) / 100) * railW;
+  const targetX = railX + railW * 0.9;
+  els.validationChart.innerHTML = `
+    <rect x="0" y="0" width="${width}" height="${height}" fill="transparent"></rect>
+    <line class="grid" x1="${railX}" y1="44" x2="${railX}" y2="204"></line>
+    <line class="grid" x1="${railX + railW * 0.5}" y1="44" x2="${railX + railW * 0.5}" y2="204"></line>
+    <line class="grid" x1="${railX + railW}" y1="44" x2="${railX + railW}" y2="204"></line>
+    <text x="26" y="74">Model MAE</text>
+    <rect class="bar-rail" x="${railX}" y="${railY1}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-model" x="${railX}" y="${railY1}" width="${valueX(model) - railX}" height="${barH}" rx="11"></rect>
+    <text x="${valueX(model) + 8}" y="${railY1 + 16}">${fmt(model, 1)} MW</text>
+    <text x="26" y="${railY2 + 16}">Persistence MAE</text>
+    <rect class="bar-rail" x="${railX}" y="${railY2}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-base" x="${railX}" y="${railY2}" width="${valueX(baseline) - railX}" height="${barH}" rx="11"></rect>
+    <text x="${valueX(baseline) + 8}" y="${railY2 + 16}">${fmt(baseline, 1)} MW</text>
+    <text x="26" y="${railY3 + 16}">90% coverage</text>
+    <rect class="bar-rail" x="${railX}" y="${railY3}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-coverage" x="${railX}" y="${railY3}" width="${coverageW}" height="${barH}" rx="11"></rect>
+    <line class="target-line" x1="${targetX}" x2="${targetX}" y1="${railY3 - 2}" y2="${railY3 + barH + 2}"></line>
+    <text x="${railX + railW + 8}" y="${railY3 + 16}">${fmt(coverage, 1)}%</text>
+    <text x="26" y="236">Mean improvement vs persistence: ${fmt(improvement, 1)}%</text>
+  `;
 }
 
 function bindEvents() {

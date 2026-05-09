@@ -5,6 +5,8 @@ const ASSETS = {
     asset_type: "solar",
     capacity_mw: 2050,
     district: "Tumakuru",
+    lat: 14.24,
+    lng: 77.28,
     x: 302,
     y: 262,
   },
@@ -14,6 +16,8 @@ const ASSETS = {
     asset_type: "solar",
     capacity_mw: 950,
     district: "Koppal",
+    lat: 15.35,
+    lng: 76.15,
     x: 242,
     y: 152,
   },
@@ -23,6 +27,8 @@ const ASSETS = {
     asset_type: "wind",
     capacity_mw: 800,
     district: "Chitradurga",
+    lat: 14.23,
+    lng: 76.40,
     x: 270,
     y: 224,
   },
@@ -32,6 +38,8 @@ const ASSETS = {
     asset_type: "wind",
     capacity_mw: 600,
     district: "Gadag",
+    lat: 15.43,
+    lng: 75.63,
     x: 205,
     y: 130,
   },
@@ -46,6 +54,10 @@ const state = {
   validation: null,
   apiOnline: false,
 };
+
+let leafletMap = null;
+let leafletMarkers = [];
+let mapDataCache = null;
 
 const els = {
   apiState: document.getElementById("api-state"),
@@ -381,22 +393,32 @@ function drawForecastChart(forecast) {
     return;
   }
   document.getElementById("empty-state").style.display = "none";
+  els.chartFrame.classList.remove("loading");
   const svg = els.forecastChart;
   const width = 960;
   const height = 390;
-  const margin = { left: 68, right: 28, top: 28, bottom: 46 };
+  const margin = { left: 72, right: 30, top: 28, bottom: 52 };
   const innerW = width - margin.left - margin.right;
   const innerH = height - margin.top - margin.bottom;
-  const maxY = Math.max(...forecast.map((row) => row.capacity_mw || row.upper_90), ...forecast.map((row) => row.upper_90)) * 1.05;
+  const capacity = forecast[0].capacity_mw || forecast.reduce((max, row) => Math.max(max, row.capacity_mw || 0), 0);
+  const maxY = Math.max(capacity, ...forecast.map((row) => row.upper_90)) * 1.08;
   const x = (index) => margin.left + (index / (forecast.length - 1)) * innerW;
   const y = (value) => margin.top + innerH - (value / maxY) * innerH;
   const line = (rows, key) => rows.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row[key]).toFixed(1)}`).join(" ");
-  const upper = forecast.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row.upper_90).toFixed(1)}`).join(" ");
-  const lower = forecast.slice().reverse().map((row, reverseIndex) => {
-    const index = forecast.length - 1 - reverseIndex;
-    return `L ${x(index).toFixed(1)} ${y(row.lower_90).toFixed(1)}`;
-  }).join(" ");
-  const grid = [0, 0.25, 0.5, 0.75, 1].map((tick) => {
+  const band = (upperKey, lowerKey) => {
+    const top = forecast.map((row, index) => `${index === 0 ? "M" : "L"} ${x(index).toFixed(1)} ${y(row[upperKey]).toFixed(1)}`).join(" ");
+    const base = forecast.slice().reverse().map((row, reverseIndex) => {
+      const index = forecast.length - 1 - reverseIndex;
+      return `L ${x(index).toFixed(1)} ${y(row[lowerKey]).toFixed(1)}`;
+    }).join(" ");
+    return `${top} ${base} Z`;
+  };
+  const peakIndex = forecast.reduce((best, row, index, rows) => (row.prediction_mw > rows[best].prediction_mw ? index : best), 0);
+  const focusIndex = Math.min(13, forecast.length - 1);
+  const peakPoint = forecast[peakIndex];
+  const focusPoint = forecast[focusIndex];
+  const gridTicks = [0, 0.25, 0.5, 0.75, 1];
+  const grid = gridTicks.map((tick) => {
     const yy = margin.top + innerH * tick;
     const value = maxY * (1 - tick);
     return `<line class="grid" x1="${margin.left}" x2="${width - margin.right}" y1="${yy}" y2="${yy}"></line><text x="18" y="${yy + 4}">${fmt(value)}</text>`;
@@ -409,14 +431,23 @@ function drawForecastChart(forecast) {
     if (index % 4 !== 0 && index !== forecast.length - 1) return "";
     return `<circle class="point-dot" cx="${x(index).toFixed(1)}" cy="${y(row.prediction_mw).toFixed(1)}" r="4"></circle>`;
   }).join("");
+  const peakLabelX = peakIndex < forecast.length / 2 ? x(peakIndex) + 14 : x(peakIndex) - 14;
+  const focusLabelX = focusIndex < forecast.length / 2 ? x(focusIndex) + 14 : x(focusIndex) - 14;
+  const focusAnchor = focusIndex < forecast.length / 2 ? "start" : "end";
   svg.innerHTML = `
     <rect x="0" y="0" width="${width}" height="${height}" fill="transparent"></rect>
     ${grid}
     <line class="axis" x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${height - margin.bottom}"></line>
     <line class="axis" x1="${margin.left}" x2="${width - margin.right}" y1="${height - margin.bottom}" y2="${height - margin.bottom}"></line>
-    <path class="band" d="${upper} ${lower} Z"></path>
-    <path class="capacity-line" d="M ${margin.left} ${y(forecast[0].capacity_mw).toFixed(1)} L ${width - margin.right} ${y(forecast[0].capacity_mw).toFixed(1)}"></path>
+    <line class="focus-line" x1="${x(focusIndex).toFixed(1)}" x2="${x(focusIndex).toFixed(1)}" y1="${margin.top}" y2="${height - margin.bottom}"></line>
+    <path class="band band-90" d="${band("upper_90", "lower_90")}"></path>
+    <path class="band band-50" d="${band("upper_50", "lower_50")}"></path>
+    <path class="capacity-line" d="M ${margin.left} ${y(capacity).toFixed(1)} L ${width - margin.right} ${y(capacity).toFixed(1)}"></path>
     <path class="median" d="${line(forecast, "prediction_mw")}"></path>
+    <circle class="peak-marker" cx="${x(peakIndex).toFixed(1)}" cy="${y(peakPoint.prediction_mw).toFixed(1)}" r="5.5"></circle>
+    <text class="peak-label" x="${peakLabelX.toFixed(1)}" y="${y(peakPoint.prediction_mw) - 12}">Peak ${fmt(peakPoint.prediction_mw, 0)} MW</text>
+    <circle class="focus-marker" cx="${x(focusIndex).toFixed(1)}" cy="${y(focusPoint.prediction_mw).toFixed(1)}" r="4.5"></circle>
+    <text class="focus-label" x="${focusLabelX.toFixed(1)}" y="${y(focusPoint.prediction_mw) + 18}" text-anchor="${focusAnchor}">Reference ${hourLabel(focusPoint.timestamp)}</text>
     ${dots}
     ${labels}
   `;
@@ -528,25 +559,89 @@ function renderScenario() {
   els.scenarioDelta.textContent = `${delta >= 0 ? "+" : ""}${fmt(delta, 1)} MW from median at ${hourLabel(point.timestamp)}`;
 }
 
-function renderMap() {
-  const cluster = localCluster("state", state.issueType);
-  const nowRows = cluster.forecast[13];
+function initMap() {
+  if (leafletMap) return;
+
+  leafletMap = L.map(els.regionMap, {
+    center: [14.5, 76.0],
+    zoom: 7,
+    zoomControl: false,
+    attributionControl: false,
+    preferCanvas: true,
+  });
+
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 12,
+    className: "map-tiles",
+  }).addTo(leafletMap);
+
+  const solarColor = getComputedStyle(document.documentElement).getPropertyValue("--solar").trim();
+  const windColor = getComputedStyle(document.documentElement).getPropertyValue("--wind").trim();
+
+  Object.values(ASSETS).forEach((asset) => {
+    const color = asset.asset_type === "solar" ? solarColor : windColor;
+    const marker = L.circleMarker([asset.lat, asset.lng], {
+      radius: 16,
+      fillColor: color,
+      fillOpacity: 0.85,
+      color: "#fff",
+      weight: 3,
+    }).addTo(leafletMap);
+    marker._asset = asset;
+    leafletMarkers.push(marker);
+  });
+
+  const bounds = leafletMarkers.map((marker) => marker.getLatLng());
+  leafletMap.fitBounds(L.latLngBounds(bounds).pad(0.3));
+}
+
+function updateMapMarkers() {
+  if (!state.payload) return;
+
+  const style = getComputedStyle(document.documentElement);
+  const solarColor = style.getPropertyValue("--solar").trim();
+  const windColor = style.getPropertyValue("--wind").trim();
+
+  if (!mapDataCache || mapDataCache.issueType !== state.issueType) {
+    mapDataCache = {
+      issueType: state.issueType,
+      cluster: localCluster("state", state.issueType),
+      points: Object.fromEntries(
+        Object.values(ASSETS).map((asset) => {
+          const payload = localForecastAsset(asset.id, state.issueType);
+          return [asset.id, payload.forecast[asset.asset_type === "solar" ? 13 : 18]];
+        })
+      ),
+    };
+  }
+
+  const nowRows = mapDataCache.cluster.forecast[13];
   els.mapTotal.textContent = `${fmt(nowRows.prediction_mw, 0)} MW`;
-  const sites = Object.values(ASSETS).map((asset) => {
-    const payload = localForecastAsset(asset.id, state.issueType);
-    const point = payload.forecast[asset.asset_type === "solar" ? 13 : 18];
-    const radius = 9 + (point.prediction_mw / asset.capacity_mw) * 18;
-    return `
-      <line class="map-link" x1="260" y1="190" x2="${asset.x}" y2="${asset.y}"></line>
-      <circle class="site ${asset.asset_type}" cx="${asset.x}" cy="${asset.y}" r="${radius.toFixed(1)}"></circle>
-      <text x="${asset.x + radius + 6}" y="${asset.y + 4}">${asset.district} ${fmt(point.prediction_mw, 0)}</text>
-    `;
-  }).join("");
-  els.regionMap.innerHTML = `
-    <path class="state-shape" d="M206 40 L310 52 L352 118 L338 176 L382 228 L330 318 L228 328 L154 270 L170 198 L126 132 Z"></path>
-    <circle cx="260" cy="190" r="4" fill="var(--ink)"></circle>
-    ${sites}
-  `;
+
+  leafletMarkers.forEach((marker) => {
+    const asset = marker._asset;
+    const point = mapDataCache.points[asset.id];
+    if (!point) return;
+    const color = asset.asset_type === "solar" ? solarColor : windColor;
+    const radius = Math.max(14, 8 + (point.prediction_mw / asset.capacity_mw) * 22);
+    marker.setRadius(radius);
+    marker.setStyle({ fillColor: color });
+    marker.unbindTooltip();
+    marker.bindTooltip(
+      `<strong>${asset.name}</strong><br/>${fmt(point.prediction_mw, 0)} MW · ${fmt(point.capacity_factor_pct, 1)}% CF`,
+      { direction: "top", offset: [0, -radius - 4] }
+    );
+  });
+}
+
+function renderMap() {
+  try {
+    initMap();
+    updateMapMarkers();
+  } catch (err) {
+    els.regionMap.innerHTML = "";
+    els.mapTotal.textContent = "Map unavailable";
+  }
 }
 
 function renderValidation() {
@@ -555,26 +650,38 @@ function renderValidation() {
   const baseline = validation.summary.mean_persistence_mae_mw;
   const coverage = validation.summary.mean_90_interval_coverage_pct;
   els.coverageChip.textContent = `${fmt(coverage, 1)}% coverage`;
-  const max = Math.max(model, baseline) * 1.25;
-  const rows = [
-    ["Model MAE", model, "bar-model"],
-    ["Persistence MAE", baseline, "bar-base"],
-  ];
-  const bars = rows.map((row, index) => {
-    const y = 74 + index * 72;
-    const width = (row[1] / max) * 330;
-    return `
-      <text x="26" y="${y + 22}">${row[0]}</text>
-      <rect class="${row[2]}" x="168" y="${y}" width="${width}" height="34" rx="6"></rect>
-      <text x="${180 + width}" y="${y + 22}">${fmt(row[1], 1)} MW</text>
-    `;
-  }).join("");
+  const improvement = validation.summary.mean_improvement_vs_persistence_pct;
+  const width = 520;
+  const height = 260;
+  const railX = 166;
+  const railW = 310;
+  const railY1 = 58;
+  const railY2 = 126;
+  const railY3 = 194;
+  const barH = 22;
+  const max = Math.max(model, baseline) * 1.18;
+  const valueX = (value) => railX + Math.min(railW, (value / max) * railW);
+  const coverageW = (Math.max(0, Math.min(100, coverage)) / 100) * railW;
+  const targetX = railX + railW * 0.9;
   els.validationChart.innerHTML = `
-    <line class="grid" x1="168" y1="42" x2="168" y2="214"></line>
-    <line class="grid" x1="333" y1="42" x2="333" y2="214"></line>
-    <line class="grid" x1="498" y1="42" x2="498" y2="214"></line>
-    ${bars}
-    <text x="26" y="232">Mean improvement vs persistence: ${fmt(validation.summary.mean_improvement_vs_persistence_pct, 1)}%</text>
+    <rect x="0" y="0" width="${width}" height="${height}" fill="transparent"></rect>
+    <line class="grid" x1="${railX}" y1="44" x2="${railX}" y2="204"></line>
+    <line class="grid" x1="${railX + railW * 0.5}" y1="44" x2="${railX + railW * 0.5}" y2="204"></line>
+    <line class="grid" x1="${railX + railW}" y1="44" x2="${railX + railW}" y2="204"></line>
+    <text x="26" y="74">Model MAE</text>
+    <rect class="bar-rail" x="${railX}" y="${railY1}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-model" x="${railX}" y="${railY1}" width="${valueX(model) - railX}" height="${barH}" rx="11"></rect>
+    <text x="${valueX(model) + 8}" y="${railY1 + 16}">${fmt(model, 1)} MW</text>
+    <text x="26" y="${railY2 + 16}">Persistence MAE</text>
+    <rect class="bar-rail" x="${railX}" y="${railY2}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-base" x="${railX}" y="${railY2}" width="${valueX(baseline) - railX}" height="${barH}" rx="11"></rect>
+    <text x="${valueX(baseline) + 8}" y="${railY2 + 16}">${fmt(baseline, 1)} MW</text>
+    <text x="26" y="${railY3 + 16}">90% coverage</text>
+    <rect class="bar-rail" x="${railX}" y="${railY3}" width="${railW}" height="${barH}" rx="11"></rect>
+    <rect class="bar-coverage" x="${railX}" y="${railY3}" width="${coverageW}" height="${barH}" rx="11"></rect>
+    <line class="target-line" x1="${targetX}" x2="${targetX}" y1="${railY3 - 2}" y2="${railY3 + barH + 2}"></line>
+    <text x="${railX + railW + 8}" y="${railY3 + 16}">${fmt(coverage, 1)}%</text>
+    <text x="26" y="236">Mean improvement vs persistence: ${fmt(improvement, 1)}%</text>
   `;
 }
 

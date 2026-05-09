@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.requests import Request
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +44,17 @@ app.add_middleware(
 DEMO_DIR = ROOT / "mock"
 if DEMO_DIR.exists():
     app.mount("/demo", StaticFiles(directory=str(DEMO_DIR), html=True), name="demo")
+
+@app.middleware("http")
+async def _disable_demo_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/demo/"):
+        # Avoid browser caching of demo JS/CSS/HTML so local iteration never gets stuck
+        # with mismatched assets (304 Not Modified).
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 
 
 def _not_found(name: str) -> HTTPException:
